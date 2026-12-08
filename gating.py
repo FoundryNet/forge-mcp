@@ -113,7 +113,7 @@ ALL_TOOLS: frozenset[str] = FREE_TOOLS | frozenset({
     "disable_automation",
     "delete_automation",
     "restore_automation",
-    "verify_record",           # spec: settle_machine_work (Pro — $0.02/1k, verify_record_event)
+    "verify_record",           # spec: settle_machine_work (Pro tier; FREE since forge-prod #380, no meter)
     "predict",                 # TimesFM forecast (Pro — runs ML inference, $0.10/1k, predict_event)
     "predict_breach",          # parametric-insurance threshold-breach primitive (Pro — $0.10/1k, predict_event)
     "remaining_life",          # remaining-useful-life estimate (Pro — $0.10/1k, predict_event)
@@ -741,8 +741,8 @@ TOOL_COSTS: dict[str, float] = {
     "predict": 0.0001,           # $0.10 / 1,000   predict_event
     "predict_breach": 0.0001,    # $0.10 / 1,000   predict_event
     "remaining_life": 0.0001,    # $0.10 / 1,000   predict_event
-    "verify_record": 0.00002,    # $0.02 / 1,000   verify_record_event
     "detect_anomalies": 0.00,
+    "verify_record": 0.00,       # FREE (forge-prod #380, 2026-12-08); still Pro-tier
     "health_index": 0.0001,      # $0.10 / 1,000   health_index_event
     "diagnose_machine": 0.0001,  # $0.10 / 1,000   diagnose_event
     "fleet_health": 0.0002,      # $0.20 / 1,000   fleet_health_event
