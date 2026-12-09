@@ -1092,8 +1092,8 @@ async def predict(
     USE WHEN: a user wants to know where a metric is trending — "what will spindle
     load look like over the next 2 hours", "project coolant temperature", "forecast
     throughput". For threshold/failure questions use predict_breach or
-    remaining_life instead. PREMIUM (Pro tier) — runs ML inference; $0.10 per 1,000
-    calls.
+    remaining_life instead. PREMIUM (Pro tier) — runs ML inference; $3.00 per
+    action.
     """
     body: dict = {"time_series": time_series, "horizon": horizon}
     if canonical_field is not None: body["canonical_field"] = canonical_field
@@ -1135,7 +1135,7 @@ async def predict_breach(
 
     USE WHEN: a user asks if/when a limit will be hit — "will spindle load breach
     95% this shift", "is coolant temp going to exceed 35°C", "alert me before
-    pressure drops below 2 bar". PREMIUM (Pro tier), $0.10 per 1,000 calls.
+    pressure drops below 2 bar". PREMIUM (Pro tier), $3.00 per action.
     """
     body: dict = {"time_series": time_series, "threshold": threshold,
                   "direction": direction, "horizon": horizon, "settle": settle}
@@ -1175,7 +1175,7 @@ async def remaining_life(
 
     USE WHEN: a user asks about maintenance timing or equipment health runway —
     "how long until this bearing needs service", "remaining life on the spindle",
-    "should I schedule maintenance now". PREMIUM (Pro tier), $0.10 per 1,000 calls.
+    "should I schedule maintenance now". PREMIUM (Pro tier), $3.00 per action.
     """
     body: dict = {"time_series": time_series, "failure_threshold": failure_threshold,
                   "direction": direction, "horizon": horizon, "settle": settle}
@@ -1205,7 +1205,7 @@ async def predict_batch(machines: list[dict]) -> dict:
 
     USE WHEN: a user wants fleet-wide foresight — "score all my CNCs", "which
     machines are about to breach", "rank my fleet by maintenance urgency".
-    PREMIUM (Pro tier) — $0.10 per 1,000 calls, flat per call
+    PREMIUM (Pro tier) — $3.00 per call, one action
     whatever the batch size.
     """
     return await _call_forge("POST", "/v1/predict_batch", body={"machines": machines})
@@ -1230,7 +1230,7 @@ async def fleet_health(machines: list[dict]) -> dict:
     USE WHEN: your agent needs to concentrate on where fleet risk is — "how
     healthy is my fleet", "give me the maintenance queue", "where's my risk
     concentrated". For raw per-machine numbers use predict_batch. PREMIUM (Pro
-    tier) — $0.20 per 1,000 assessments.
+    tier) — $7.50 per assessment.
     """
     return await _call_forge("POST", "/v1/fleet_health", body={"machines": machines})
 
@@ -1417,7 +1417,7 @@ async def diagnose_machine(
       symptom     what was observed, e.g. "machine stopped" or "vibration spike"
 
     USE WHEN: something went wrong and your agent needs a first-pass root cause
-    to reason from. PREMIUM ($0.10 per 1,000 calls) — runs LLM reasoning over the telemetry.
+    to reason from. PREMIUM ($3.00 per action) — runs LLM reasoning over the telemetry.
     """
     body: dict = {}
     if event_time is not None: body["event_time"] = event_time
@@ -1866,9 +1866,9 @@ async def server_card(request: Request) -> JSONResponse:
                 {"name": "remaining_life",
                  "description": "PREMIUM: estimate remaining useful life before a failure threshold, with a maintenance recommendation (immediate/schedule/monitor/healthy) and the same tamper-evident provenance as predict_breach."},
                 {"name": "predict_batch",
-                 "description": "PREMIUM: fleet-scale prediction — score up to 100 machines in one call, returning a fleet health score, at-risk count, and a top-5 maintenance priority queue. $0.10 per 1,000 calls, flat per call."},
+                 "description": "PREMIUM: fleet-scale prediction — score up to 100 machines in one call, returning a fleet health score, at-risk count, and a top-5 maintenance priority queue. $3.00 per call, one action whatever the batch size, flat per call."},
                 {"name": "fleet_health",
-                 "description": "PREMIUM: fleet health dashboard — a critical/elevated/moderate/healthy risk distribution, per-field risk rollups, and a maintenance queue with a plain-English recommendation. $0.20 per 1,000 assessments."},
+                 "description": "PREMIUM: fleet health dashboard — a critical/elevated/moderate/healthy risk distribution, per-field risk rollups, and a maintenance queue with a plain-English recommendation. $7.50 per assessment."},
                 {"name": "detect_anomalies",
                  "description": "No metered charge: statistical anomaly detection (z-score + IQR + trend/acceleration) with no ML inference — fast, real-time monitoring on series as short as 4 points."},
                 {"name": "machine_intelligence",
@@ -1884,7 +1884,7 @@ async def server_card(request: Request) -> JSONResponse:
                 {"name": "shift_report",
                  "description": "FREE: shift handover report across the fleet — OEE, energy, alerts, and actions per machine plus an AI-generated narrative summary (current/last/recent)."},
                 {"name": "diagnose_machine",
-                 "description": "PREMIUM: automated root-cause analysis — correlates telemetry around an event (3σ anomaly + timeline) and reasons over it to name the likely cause, evidence, and recommended action. $0.10 per 1,000 calls."},
+                 "description": "PREMIUM: automated root-cause analysis — correlates telemetry around an event (3σ anomaly + timeline) and reasons over it to name the likely cause, evidence, and recommended action. $3.00 per action."},
                 {"name": "health_index",
                  "description": "Composite multi-sensor health index (0-1) for a machine with trend and per-field contributors — surfaces slow degradation a single-threshold check misses."},
                 {"name": "set_alert",
