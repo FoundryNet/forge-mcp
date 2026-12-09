@@ -114,13 +114,13 @@ ALL_TOOLS: frozenset[str] = FREE_TOOLS | frozenset({
     "delete_automation",
     "restore_automation",
     "verify_record",           # spec: settle_machine_work (Pro tier; FREE since forge-prod #380, no meter)
-    "predict",                 # TimesFM forecast (Pro — runs ML inference, $0.10/1k, predict_event)
-    "predict_breach",          # parametric-insurance threshold-breach primitive (Pro — $0.10/1k, predict_event)
-    "remaining_life",          # remaining-useful-life estimate (Pro — $0.10/1k, predict_event)
-    "health_index",            # composite multi-sensor health (Pro — $0.10/1k, health_index_event)
-    "diagnose_machine",        # LLM root-cause analysis (Pro — $0.10/1k, diagnose_event)
-    "fleet_health",            # fleet health dashboard (Pro — $0.20/1k, fleet_health_event)
-    "predict_batch",           # fleet-scale batch prediction (Pro — $0.10/1k calls, predict_event)
+    "predict",                 # TimesFM forecast (Pro — runs ML inference, $3.00/action, predict_event)
+    "predict_breach",          # parametric-insurance threshold-breach primitive (Pro — $3.00/action, predict_event)
+    "remaining_life",          # remaining-useful-life estimate (Pro — $3.00/action, predict_event)
+    "health_index",            # composite multi-sensor health (Pro — $2.00/action, health_index_event)
+    "diagnose_machine",        # LLM root-cause analysis (Pro — $3.00/action, diagnose_event)
+    "fleet_health",            # fleet health dashboard (Pro — $7.50/action, fleet_health_event)
+    "predict_batch",           # fleet-scale batch prediction (Pro — $3.00/call, predict_event)
     "machine_intelligence",    # full-stack machine analysis — chains TimesFM inference, so
     #   Pro-only here; forge-prod gates it with _require_perm(PERM_PREDICT) + the
     #   prediction rate limiter rather than with a meter, and prices it 0.00.
@@ -729,24 +729,24 @@ def _err_payment_required(tool_name: str, entitlement: str = "metered_unpaid") -
 # prices from 2.5x too high (machine_intelligence $1.00 against a metered $0.00)
 # to half the real figure (predict $0.05 against $0.10). forge-prod wins, because
 # it is the side that actually fires the Stripe meter.
-# PER 1,000 since forge-prod #379 (2026-12-07, Layer 2): agent actions bill per
-# 1,000 on their own Stripe meters, so each value below is the per-1,000 rate /
-# 1,000 (predict $0.10/1k = $0.0001 a call). normalize_telemetry keeps its own
-# graduated ladder ($0.30 / $0.20 / $0.06 per 1k, breaks at 100M / 500M); its
-# value is the tier-1 unit rate. Attest readings ($0.01/1k), trigger fires
-# ($0.02/1k) and batch settlements ($0.20/1k) have no MCP tool, so no entry here.
+# PER ACTION since 2026-12-09 (owner decision; per 1,000 from 2026-12-07): each
+# agent-action value below is the price of one call, equal to forge-prod
+# billing.METER_UNIT_CENTS / 100. normalize_telemetry keeps its own graduated
+# ladder ($0.30 / $0.20 / $0.06 per 1k, breaks at 100M / 500M); its value is
+# the tier-1 unit rate. Attest readings ($0.25/1k), trigger fires ($0.50 each)
+# and batch settlements ($7.50 each) have no MCP tool, so no entry here.
 TOOL_COSTS: dict[str, float] = {
     # ── Paid (must match the rate card to the cent) ──────────────────────────
     "normalize_telemetry": 0.0003,
-    "predict": 0.0001,           # $0.10 / 1,000   predict_event
-    "predict_breach": 0.0001,    # $0.10 / 1,000   predict_event
-    "remaining_life": 0.0001,    # $0.10 / 1,000   predict_event
+    "predict": 3.00,             # $3.00 / action  predict_event
+    "predict_breach": 3.00,      # $3.00 / action  predict_event
+    "remaining_life": 3.00,      # $3.00 / action  predict_event
     "detect_anomalies": 0.00,
     "verify_record": 0.00,       # FREE (forge-prod #380, 2026-12-08); still Pro-tier
-    "health_index": 0.0001,      # $0.10 / 1,000   health_index_event
-    "diagnose_machine": 0.0001,  # $0.10 / 1,000   diagnose_event
-    "fleet_health": 0.0002,      # $0.20 / 1,000   fleet_health_event
-    "predict_batch": 0.0001,     # $0.10 / 1,000 calls (flat per call)  predict_event
+    "health_index": 2.00,        # $2.00 / action  health_index_event
+    "diagnose_machine": 3.00,    # $3.00 / action  diagnose_event
+    "fleet_health": 7.50,        # $7.50 / action  fleet_health_event
+    "predict_batch": 3.00,       # $3.00 / call, any batch size  predict_event
     "machine_intelligence": 0.00,
     # ── Free (logged at 0.00 so call volume stays visible) ───────────────────
     "identify_machine": 0.00,
