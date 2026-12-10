@@ -1921,7 +1921,7 @@ async def server_card(request: Request) -> JSONResponse:
                 "pricing_url": "https://forge.foundrynet.io/pricing",
             },
             "docs_url": "https://foundrynet.io/docs",
-            "logo_url": "https://foundrynet.io/logo.png",
+            "logo_url": "https://foundrynet.io/logo-mark.png",
         },
         headers={"Cache-Control": "public, max-age=300"},
     )
