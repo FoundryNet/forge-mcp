@@ -25,6 +25,8 @@ below with that as its reason.
 """
 from __future__ import annotations
 
+import functools
+
 import pytest
 
 import forge_prod_gate
@@ -38,9 +40,14 @@ try:
 except AssertionError as e:
     EXTRACTION_ERROR = str(e)
 
-needs_prod = pytest.mark.skipif(
-    PROD is None,
-    reason="forge-prod/api.py not on this machine; set FORGE_PROD_API to measure parity")
+def needs_prod(fn):
+    """FAIL, never skip, without forge-prod: see forge_prod_gate.MISSING."""
+    @functools.wraps(fn)
+    def wrapper(*a, **k):
+        if PROD is None:
+            pytest.fail(EXTRACTION_ERROR or forge_prod_gate.MISSING)
+        return fn(*a, **k)
+    return wrapper
 
 
 # Tools free on REST (no meter) but not on MCP's free tier, each with the reason

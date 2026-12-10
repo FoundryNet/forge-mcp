@@ -127,11 +127,12 @@ async def test_a_refused_call_does_not_spend_the_allowance(fake_db):
 PROD_SRC = forge_prod_gate.api_path()
 
 
-@pytest.mark.skipif(PROD_SRC is None, reason="forge-prod/api.py not on this machine")
 def test_forge_prod_still_writes_the_row_for_a_customer_key_call():
     """The whole argument for removing our write is that forge-prod does it. If
     forge-prod's guard ever changes shape, this test says so instead of leaving
     the ledger with no writer at all."""
+    if PROD_SRC is None:
+        pytest.fail(forge_prod_gate.MISSING)
     text = pathlib.Path(PROD_SRC).read_text()
 
     # 1. The origin claim is only honoured for a key whose metadata matches,

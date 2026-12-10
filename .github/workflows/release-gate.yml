@@ -21,26 +21,24 @@
 #
 # Two things DO degrade here, and both degrade VISIBLY rather than silently:
 #
-#   * SIX checks read forge-prod's api.py off the local disk and SKIP without
-#     it, with the reason printed by -rs below. Five are in
-#     tests/test_rest_mcp_parity.py, which asks forge-prod's own
-#     `_endpoint_to_billing_meter` whether a tool is free rather than trusting
-#     a copied list of names; the sixth is
-#     tests/test_cost_ledger_single_writer.py::test_forge_prod_still_writes_the_row_for_a_customer_key_call,
-#     which checks that the service we stopped writing the ledger row from is
-#     still the one writing it. forge-prod is a separate private repo and is
-#     not on this runner. They are not deleted and not mocked: a hand-copied
-#     list of free tool names is exactly the thing that drifts, and a green
-#     tick over an unrun cross-repo check would be worse than a visible skip.
-#     MEASURED on run 37907411494: 223 passed, 6 skipped, 229 collected.
+#   * SIX checks read forge-prod's api.py: five in
+#     tests/test_rest_mcp_parity.py (free-tier gate + TOOL_COSTS parity) and
+#     tests/test_cost_ledger_single_writer.py::test_forge_prod_still_writes_the_row_for_a_customer_key_call.
+#     They used to SKIP here, because forge-prod is a separate private repo,
+#     and a skipped parity check is how 8 prices drifted onto main unnoticed
+#     (forge-mcp #25). Now the step "Fetch forge-prod api.py" checks out
+#     FoundryNet/forge-prod@main (api.py only) and sets FORGE_PROD_API, and the
+#     tests FAIL, by name, if it is absent. They never skip.
 #   * scripts/release_gate.sh's gate 2 builds a clean venv to prove
 #     requirements.txt resolves inside `fastmcp<4`. That is run here as its own
 #     step rather than by invoking the whole shell script, because the script
 #     also re-runs the suite and a gate that takes twice as long for the same
 #     information is a gate people start skipping.
 #
-# No step here needs a secret, so none is granted. If a future step does, it
-# is a PARKED item for the repo owner, not a token added quietly.
+# ONE SECRET: FORGE_PROD_READ_TOKEN, a read-only token for the private
+# FoundryNet/forge-prod repo (fine-grained PAT: that repo only, Contents:
+# read). The owner creates it. It is used only by the forge-prod checkout step,
+# with persist-credentials off. Without it that step fails and the gate is red.
 name: release-gate
 
 # TRIGGERED ON BOTH EVENTS, DELIBERATELY REDUNDANTLY.
@@ -100,6 +98,32 @@ jobs:
           echo "GATE_START=$(date +%s)" >> "$GITHUB_ENV"
 
       - uses: actions/checkout@v4
+
+      # The parity source. FAILS (red gate) when the token is missing or cannot
+      # read forge-prod. It never degrades to a skip. See the header.
+      - name: forge-prod read token is configured
+        env:
+          T: ${{ secrets.FORGE_PROD_READ_TOKEN }}
+        run: |
+          if [ -z "$T" ]; then
+            echo "::error::secret FORGE_PROD_READ_TOKEN is not set: the forge-prod price/gate parity checks cannot run, and they fail rather than skip"
+            exit 1
+          fi
+      - name: Fetch forge-prod api.py
+        uses: actions/checkout@v4
+        with:
+          repository: FoundryNet/forge-prod
+          ref: main
+          token: ${{ secrets.FORGE_PROD_READ_TOKEN }}
+          path: _forge-prod
+          sparse-checkout: api.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Point the suite at it
+        run: |
+          test -f _forge-prod/api.py
+          echo "FORGE_PROD_API=$GITHUB_WORKSPACE/_forge-prod/api.py" >> "$GITHUB_ENV"
+          echo "  forge-prod main @ $(git -C _forge-prod rev-parse --short HEAD)"
 
       - uses: actions/setup-python@v5
         with:
@@ -213,9 +237,8 @@ jobs:
       # IS PINNED: a hardcoded number turns every added test into a red gate,
       # which is how a gate comes to be edited rather than read.
       #
-      # -rs prints every skip with its reason, so the parity checks that need
-      # forge-prod on disk are VISIBLE as skips rather than invisible as
-      # not-run.
+      # -rs prints every skip with its reason. The forge-prod parity checks
+      # no longer skip: without FORGE_PROD_API they fail.
       - name: Behavioural suite
         run: |
           SUITES=(
