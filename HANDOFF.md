@@ -1,7 +1,7 @@
 # forge-mcp — HANDOFF
 
 Repo: `github.com/FoundryNet/forge-mcp` · Railway service `162115b7-b420-4a02-8cff-ddad7be02dc2`
-(`foundrynet-mcp`) · public endpoint `mcp.foundrynet.io/mcp` (Streamable HTTP, 36 tools, v3.4.4).
+(`foundrynet-mcp`) · public endpoint `mcp.foundrynet.io/mcp` (Streamable HTTP, 36 tools, v3.5.0).
 
 Deploy: **`cd ~/forge-mcp && git fetch origin && git checkout main && git pull --ff-only && ./deploy.sh`**
 
@@ -22,7 +22,7 @@ The claim had also reached the global CLAUDE.md, which is corrected too.
 had been serving `96f2b86` since 2026-10-09, so #9's tool-description
 corrections and #10's harness are live for the first time. The local release
 gate ran on the uploaded bytes before the upload: clean tree, deps in their
-pins, imports with no env, 268/268 behavioural, version 3.4.4 agreeing across
+pins, imports with no env, 268/268 behavioural, version 3.5.0 agreeing across
 `mcp_server.py` and `server.json`. Check `/health` before
 assuming any merge here is serving.
 

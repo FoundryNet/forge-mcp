@@ -88,7 +88,7 @@ if not FOUNDRYNET_API_KEY:
 # version= is required: without it FastMCP reports its OWN library version as
 # serverInfo.version, so the handshake advertised whatever fastmcp release was
 # built last (3.4.5) instead of ours. Keep in sync with server.json.
-mcp = FastMCP("foundrynet", version="3.4.4")
+mcp = FastMCP("foundrynet", version="3.5.0")
 
 # Per-client tier gating. Free keys see 7 tools (read-only + fire_sandbox +
 # correct_mapping + get_coverage, 100/mo); Pro keys see all 14 (10 000/mo).
@@ -1778,7 +1778,7 @@ async def server_card(request: Request) -> JSONResponse:
                 "action. The agent watches; you stay in the loop."
             ),
             # Smithery (and MCP-canonical) — lets the publish skip its scan.
-            "serverInfo": {"name": "Forge by FoundryNet", "version": "3.4.4"},
+            "serverInfo": {"name": "Forge by FoundryNet", "version": "3.5.0"},
             "serverUrl": "https://mcp.foundrynet.io/mcp",
             "transport": "streamable-http",
             "auth": {
@@ -1958,7 +1958,7 @@ async def wellknown_mcp_json(request: Request) -> JSONResponse:
         "description": ("Industrial AI infrastructure. MCP tools for cross-OEM "
                         "equipment normalization, prediction, and governance. "
                         "53 vendor packs across 20 verticals, 366 canonical fields."),
-        "version": "3.4.4",
+        "version": "3.5.0",
         "url": endpoint,
         "endpoint": endpoint,
         "transport": ["streamable-http"],
@@ -1987,7 +1987,7 @@ async def wellknown_agent_card(request: Request) -> JSONResponse:
                         "and machine identity for industrial equipment. 53 vendor packs "
                         "across 20 verticals, 366 canonical fields."),
         "url": "https://mcp.foundrynet.io/mcp",
-        "version": "3.4.4",
+        "version": "3.5.0",
         "capabilities": {"tools": ["normalize", "identify", "query_corpus",
                                    "coverage", "health_check"]},
         "provider": {"name": "FoundryNet", "url": "https://foundrynet.io"},
@@ -2133,7 +2133,7 @@ async def wellknown_a2a_agent_json(request: "Request") -> JSONResponse:
                         "physics-validated readings, health index, failure prediction, "
                         "and trust scoring for agents connected to this kernel."),
         "url": "https://mcp.foundrynet.io",
-        "version": "3.4.4",
+        "version": "3.5.0",
         "capabilities": {"streaming": True, "pushNotifications": False,
                          "stateTransitionHistory": True},
         "skills": [
