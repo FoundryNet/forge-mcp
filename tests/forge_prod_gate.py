@@ -12,8 +12,11 @@ constants they close over, and execute just those. Nothing else in api.py is
 imported — it wants a database, an app and a dozen env vars at import time, and
 a parity test that needs prod's runtime is a parity test nobody runs.
 
-If forge-prod is not on this machine the tests that need it SKIP loudly rather
-than asserting against a stale copy. Set FORGE_PROD_API to point elsewhere.
+If forge-prod is not on this machine the tests that need it FAIL, by name,
+with MISSING below. They never skip and never assert against a stale copy. A
+skipped parity check is how 8 prices drifted onto main unnoticed (forge-mcp
+#25). CI fetches forge-prod's api.py and sets FORGE_PROD_API. Locally, set
+FORGE_PROD_API or keep a clone at ~/forge-prod.
 """
 from __future__ import annotations
 
@@ -26,6 +29,13 @@ WANTED_FUNCS = ("_path_to_meter", "_endpoint_to_billing_meter",
                 "_sandbox_may_call", "_is_paid_for_metered")
 WANTED_NAMES = ("_METER_EXACT_POST", "_FREE_TOOL_NAMES", "_SANDBOX_FREE_METERS",
                 "_SANDBOX_FREE_TOOL_NAMES", "TOOL_COSTS")
+
+
+MISSING = (
+    "forge-prod/api.py was not found (FORGE_PROD_API unset or not a file, and no "
+    "~/forge-prod/api.py). This check FAILS rather than skips: a skipped parity "
+    "check is how 8 prices drifted onto main unnoticed (forge-mcp #25). Set "
+    "FORGE_PROD_API to a checkout of FoundryNet/forge-prod main.")
 
 
 def api_path() -> Optional[pathlib.Path]:
