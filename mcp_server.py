@@ -132,10 +132,8 @@ def _effects(read_only: bool, *, destructive: bool = False,
     else:
         ann = ToolAnnotations(readOnlyHint=False, destructiveHint=destructive,
                               idempotentHint=idempotent)
+    # Fresh objects per tool: nothing is shared between registrations.
     return {"annotations": ann, "meta": {"read_only": read_only}}
-
-
-READ = _effects(True)
 
 
 # ── HTTP plumbing ────────────────────────────────────────────────────────────
@@ -549,7 +547,7 @@ async def normalize_telemetry(
 
 # ── Tool 3: query_machine_history ────────────────────────────────────────────
 
-@mcp.tool(**READ)
+@mcp.tool(**_effects(True))
 async def query_machine_history(
     mint_id: str,
     from_dt: Optional[str] = None,
@@ -586,7 +584,7 @@ async def query_machine_history(
 
 # ── Tool 4: create_automation ────────────────────────────────────────────────
 
-@mcp.tool(**READ)
+@mcp.tool(**_effects(True))
 async def create_automation(
     mint_id: str,
     instruction: str,
@@ -679,7 +677,7 @@ async def activate_automation(
 
 # ── Tool 6: list_automations ─────────────────────────────────────────────────
 
-@mcp.tool(**READ)
+@mcp.tool(**_effects(True))
 async def list_automations(machine_id: str) -> dict:
     """List all active automations / triggers configured for one machine.
 
@@ -702,7 +700,7 @@ async def list_automations(machine_id: str) -> dict:
 # returns 403 to any API key that tries. Surfacing the boundaries to agents is
 # deliberate: an agent that can see the limits can stay inside them.
 
-@mcp.tool(**READ)
+@mcp.tool(**_effects(True))
 async def list_guardrails(machine_id: str) -> dict:
     """List the hard safety guardrails configured on one machine.
 
@@ -722,7 +720,7 @@ async def list_guardrails(machine_id: str) -> dict:
                              params={"machine_id": machine_id})
 
 
-@mcp.tool(**READ)
+@mcp.tool(**_effects(True))
 async def check_guardrail(machine_id: str, proposed: dict,
                           agent_id: Optional[str] = None) -> dict:
     """Test whether a proposed action would be blocked, WITHOUT attempting it.
@@ -819,7 +817,7 @@ async def delete_automation(trigger_id: str) -> dict:
 
 # ── Tool 9: query_webhook_history ────────────────────────────────────────────
 
-@mcp.tool(**READ)
+@mcp.tool(**_effects(True))
 async def query_webhook_history(trigger_id: str, limit: int = 10) -> dict:
     """Show webhook delivery history for a trigger — HTTP status codes,
     response times, retry counts, errors. Use to verify webhooks are
@@ -1074,7 +1072,7 @@ async def correct_mapping(
 
 # ── Tool 14: get_coverage ────────────────────────────────────────────────────
 
-@mcp.tool(**READ)
+@mcp.tool(**_effects(True))
 async def get_coverage(oem: Optional[str] = None) -> dict:
     """Ask Forge what it can normalize BEFORE you try.
 
@@ -1283,7 +1281,7 @@ async def fleet_health(machines: list[dict]) -> dict:
 
 # ── Tool 20: detect_anomalies ────────────────────────────────────────────────
 
-@mcp.tool(**READ)
+@mcp.tool(**_effects(True))
 async def detect_anomalies(
     values: list[float],
     canonical_field: Optional[str] = None,
@@ -1357,7 +1355,7 @@ async def machine_intelligence(
 
 # ── Tool 22: prediction_accuracy ─────────────────────────────────────────────
 
-@mcp.tool(**READ)
+@mcp.tool(**_effects(True))
 async def prediction_accuracy() -> dict:
     """Report how well the kernel's predictions have matched reality: total and
     evaluated prediction counts, breach-prediction accuracy %, forecast mean
@@ -1380,7 +1378,7 @@ async def prediction_accuracy() -> dict:
 # (capabilities.py). They are the stickiest daily-operations surface, so they
 # belong on the MCP gateway too, not just REST.
 
-@mcp.tool(**READ)
+@mcp.tool(**_effects(True))
 async def calculate_oee(machine_id: str, period: str = "shift") -> dict:
     """Overall Equipment Effectiveness (OEE = Availability × Performance ×
     Quality) for one machine over a period, computed from telemetry the kernel
@@ -1398,7 +1396,7 @@ async def calculate_oee(machine_id: str, period: str = "shift") -> dict:
     return await _call_forge("GET", f"/v1/oee/{_seg('machine_id', machine_id)}", params={"period": period})
 
 
-@mcp.tool(**READ)
+@mcp.tool(**_effects(True))
 async def fleet_oee(period: str = "shift") -> dict:
     """Fleet-wide OEE: per-machine cards plus a fleet-average OEE, worst
     performers surfaced first.
@@ -1412,7 +1410,7 @@ async def fleet_oee(period: str = "shift") -> dict:
     return await _call_forge("GET", "/v1/oee/fleet", params={"period": period})
 
 
-@mcp.tool(**READ)
+@mcp.tool(**_effects(True))
 async def energy_consumption(machine_id: str, period: str = "shift") -> dict:
     """Energy consumption and cost for a machine over a period, derived from the
     cumulative energy_kwh counter, with baseline comparison and anomaly
@@ -1428,7 +1426,7 @@ async def energy_consumption(machine_id: str, period: str = "shift") -> dict:
     return await _call_forge("GET", f"/v1/energy/{_seg('machine_id', machine_id)}", params={"period": period})
 
 
-@mcp.tool(**READ)
+@mcp.tool(**_effects(True))
 async def shift_report(which: str = "current") -> dict:
     """A shift handover report across the fleet: OEE, energy, alerts, and actions
     per machine, plus an AI-generated narrative summary. Auto-generated at each
@@ -1474,7 +1472,7 @@ async def diagnose_machine(
 # ── Tool 28 (meta): get_agent_card ───────────────────────────────────────────
 # NOT counted in the headline "27 MCP tools" — it's a meta/credentials tool.
 
-@mcp.tool(**READ)
+@mcp.tool(**_effects(True))
 async def get_agent_card(agent_id: Optional[str] = None) -> dict:
     """Get the credentials and trust score of an agent connected to this kernel —
     its capabilities, computed trust score, governance constraints, and verified
@@ -1496,7 +1494,7 @@ async def get_agent_card(agent_id: Optional[str] = None) -> dict:
     return await _call_forge("GET", f"/v1/agents/{_seg('agent_id', agent_id or 'builtin')}/card")
 
 
-@mcp.tool(**READ)
+@mcp.tool(**_effects(True))
 async def list_agents(capability: Optional[str] = None,
                       min_trust_score: Optional[float] = None,
                       machine_id: Optional[str] = None) -> dict:
@@ -1588,7 +1586,7 @@ async def set_alert(field: str, type: str = "threshold", machine_id: str = "all"
     return await _call_forge("POST", "/v1/alerts", body=body)
 
 
-@mcp.tool(**READ)
+@mcp.tool(**_effects(True))
 async def list_alerts() -> dict:
     """Every active alert rule on this account, across all machines, with its
     field (and a plain-English label), type, condition, and how it notifies.
@@ -1607,7 +1605,7 @@ async def delete_alert(alert_id: str) -> dict:
     return await _call_forge("DELETE", f"/v1/alerts/{_seg('alert_id', alert_id)}")
 
 
-@mcp.tool(**READ)
+@mcp.tool(**_effects(True))
 async def alert_history(machine_id: str | None = None, severity: str | None = None,
                         limit: int = 20) -> dict:
     """Recent alert firings, newest first: machine, what changed and by how much,
@@ -1628,7 +1626,7 @@ async def alert_history(machine_id: str | None = None, severity: str | None = No
 # The agent-facing half of the proof surface forge-prod already serves over
 # REST. Five read, two write. machine_records needs forge-prod #386.
 
-@mcp.tool(**READ)
+@mcp.tool(**_effects(True))
 async def chain_verify(
     machine_id: str,
     from_depth: Optional[int] = None,
@@ -1673,7 +1671,7 @@ async def chain_verify(
         body=body)
 
 
-@mcp.tool(**READ)
+@mcp.tool(**_effects(True))
 async def proof_lookup(nte_hash: str) -> dict:
     """Fetch and re-verify one of YOUR stored proof records by its nte_hash.
 
@@ -1694,7 +1692,7 @@ async def proof_lookup(nte_hash: str) -> dict:
     return await _call_forge("GET", f"/v1/proofs/{_seg('nte_hash', nte_hash)}")
 
 
-@mcp.tool(**READ)
+@mcp.tool(**_effects(True))
 async def canonical_fields(vertical: Optional[str] = None,
                           prefix: Optional[str] = None) -> dict:
     """List the canonical fields Forge knows: per field its vertical/namespace,
@@ -1720,7 +1718,7 @@ async def canonical_fields(vertical: Optional[str] = None,
     return await _call_forge("GET", "/v1/canonical-fields", params=params or None)
 
 
-@mcp.tool(**READ)
+@mcp.tool(**_effects(True))
 async def machine_list(limit: int = 50, site: Optional[str] = None) -> dict:
     """List the machines registered on YOUR account, newest first.
 
@@ -1742,7 +1740,7 @@ async def machine_list(limit: int = 50, site: Optional[str] = None) -> dict:
     return await _call_forge("GET", "/v1/machines", params=params)
 
 
-@mcp.tool(**READ)
+@mcp.tool(**_effects(True))
 async def machine_records(
     machine_id: str,
     from_dt: Optional[str] = None,
