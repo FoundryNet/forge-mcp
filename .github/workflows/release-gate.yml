@@ -128,7 +128,7 @@ jobs:
               -u MCP_JWT_SECRET -u STRIPE_SECRET_KEY -u ORIGIN_SHARED_SECRET \
             python3 - <<'PY'
           import mcp_server, gating
-          assert len(gating.ALL_TOOLS) == 36, len(gating.ALL_TOOLS)
+          assert len(gating.ALL_TOOLS) == 43, len(gating.ALL_TOOLS)
           app = mcp_server.build_dual_app()
           assert app is not None
           print(f"  imported clean; {len(gating.ALL_TOOLS)} tools in the registry")
@@ -221,6 +221,7 @@ jobs:
           SUITES=(
             # SUITE-BEGIN  (the step above fails if a tests/test_*.py is not here)
             tests/test_a2a_gate.py
+            tests/test_agent_tools.py
             tests/test_auth_and_ownership.py
             tests/test_build_stamp_and_health.py
             tests/test_cache_scope.py
@@ -238,6 +239,7 @@ jobs:
             tests/test_tenancy_isolation.py
             tests/test_the_build_stamp_actually_ships.py
             tests/test_tool_descriptions_match_behaviour.py
+            tests/test_tool_effects.py
             tests/test_tool_surface.py
             # SUITE-END
           )

@@ -13,7 +13,7 @@ Tiers (Enterprise + attest_machine_action are deferred):
                        self-serve; `plan='sandbox'`, or legacy `free_tier=true`.
   • Metered, no card — narrowed further to TRULY_FREE_TOOLS, mirroring the REST
                        402 for a cardless metered key.
-  • Pro              — all 36 tools, 10 000 calls/month.
+  • Pro              — every tool, 10 000 calls/month.
 
 Tool COUNTS are deliberately not quoted here. They are asserted against
 forge-prod's own meter map by tests/test_rest_mcp_parity.py, because a count in
@@ -124,6 +124,21 @@ ALL_TOOLS: frozenset[str] = FREE_TOOLS | frozenset({
     "machine_intelligence",    # full-stack machine analysis — chains TimesFM inference, so
     #   Pro-only here; forge-prod gates it with _require_perm(PERM_PREDICT) + the
     #   prediction rate limiter rather than with a meter, and prices it 0.00.
+    # Proof / record surface (3.6.0). Pro-only on MCP FOR NOW, although none of
+    # the five reads carries a forge-prod meter: the free tier is asserted
+    # name-for-name equal to forge-prod's `_FREE_TOOL_NAMES` echo
+    # (tests/test_rest_mcp_parity.py), so promoting them is a tier decision
+    # that has to land in both repos at once, not here alone. Declared, with
+    # that reason, in DECLARED_NARROWER there.
+    "chain_verify",            # POST /v1/machines/{id}/chain/verify — read-only re-verification, free
+    "proof_lookup",            # GET /v1/proofs/{nte_hash} — read-only, free
+    "canonical_fields",        # GET /v1/canonical-fields — read-only, free
+    "machine_list",            # GET /v1/machines — read-only, free
+    "machine_records",         # GET /v1/machines/{id}/records — read-only, free (forge-prod #386)
+    "webhook_register",        # POST /v1/webhooks — write, free
+    "attest_readings",         # POST /v1/attest/readings — write, $0.25 / 1,000 readings
+    #   (attest_reading_event). forge-prod's gate maps this path to normalize_call,
+    #   which a sandbox key may call; MCP keeping it Pro-only is the conservative side.
 })
 
 # Tools that are free on EVERY tier, including a metered account with no card on
@@ -735,6 +750,7 @@ def _err_payment_required(tool_name: str, entitlement: str = "metered_unpaid") -
 # ladder ($0.30 / $0.20 / $0.06 per 1k, breaks at 100M / 500M); its value is
 # the tier-1 unit rate. Attest readings ($0.25/1k), trigger fires ($0.50 each)
 # and batch settlements ($7.50 each) have no MCP tool, so no entry here.
+# (Attest readings gained one in 3.6.0: attest_readings, below.)
 TOOL_COSTS: dict[str, float] = {
     # ── Paid (must match the rate card to the cent) ──────────────────────────
     "normalize_telemetry": 0.0003,
@@ -777,6 +793,21 @@ TOOL_COSTS: dict[str, float] = {
     "list_alerts": 0.00,
     "delete_alert": 0.00,
     "alert_history": 0.00,
+    # 3.6.0. NOT YET IN forge-prod TOOL_COSTS, and forge-prod's
+    # `_endpoint_to_tool` maps none of these paths to these names: five log no
+    # ledger row at all, and POST /v1/attest/readings logs as
+    # `normalize_telemetry` (its gate meter is normalize_call) although it
+    # BILLS on attest_reading_event. Listed in
+    # test_rest_mcp_parity.MCP_ONLY_PRICED until forge-prod adds them.
+    "chain_verify": 0.00,
+    "proof_lookup": 0.00,
+    "canonical_fields": 0.00,
+    "machine_list": 0.00,
+    "machine_records": 0.00,
+    "webhook_register": 0.00,
+    # Per READING, like normalize's per-NTE unit rate: $0.25 / 1,000 readings,
+    # billing.METER_UNIT_CENTS[attest_reading_event] = 25.
+    "attest_readings": 0.00025,
 }
 
 

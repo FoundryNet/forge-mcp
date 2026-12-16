@@ -117,7 +117,7 @@ async def test_layer_is_off_without_a_key():
         init = await _raw(s, {"jsonrpc": "2.0", "id": 900, "method": "ping"})
         assert "mcps" not in init
         tools = await s.list_tools()
-        assert len(tools) == 36
+        assert len(tools) == 43
         assert all(mcps.META_TOOL_SIG not in (t.get("_meta") or {}) for t in tools)
         out = await s.call("get_coverage", {})
         assert out["ok"]
@@ -163,9 +163,9 @@ def test_a_pem_key_from_env_loads(monkeypatch):
 # ── 2. envelope on every tool response, and it verifies ──────────────────────
 
 async def test_every_tool_response_carries_a_valid_envelope(server_signer):
-    """n = 36 tools, MCPS-unaware client (the `_meta` carriage)."""
+    """n = 43 tools, MCPS-unaware client (the `_meta` carriage)."""
     names = sorted(t.name for t in await mcp_server.mcp.list_tools())
-    assert len(names) == 36
+    assert len(names) == 43
     seqs, missing = [], []
     async with session(TENANT_A_KEY) as s:
         await s.list_tools()            # populates the aggregate the binding carries
@@ -278,7 +278,7 @@ async def test_tool_signatures_match_the_published_manifest(server_signer):
         env = await _raw(s, {"jsonrpc": "2.0", "id": 77, "method": "tools/list", "params": {}})
     _verify_response(env, server_signer)
     tools = env["result"]["tools"]
-    assert len(tools) == 36
+    assert len(tools) == 43
     pub = mcps.public_from_jwk(server_signer.jwk)
     pairs = []
     for t in tools:
@@ -290,7 +290,7 @@ async def test_tool_signatures_match_the_published_manifest(server_signer):
         assert sig["author_origin"] == ORIGIN
         pairs.append((t["name"], sig["tool_hash"]))
     listed = env["result"]["_meta"][mcps.META_TOOL_DEFS]
-    assert listed["count"] == 36
+    assert listed["count"] == 43
     assert listed["tool_definitions_hash"] == mcps.tool_definitions_hash(pairs)
 
     async with app_client() as c:
@@ -298,7 +298,7 @@ async def test_tool_signatures_match_the_published_manifest(server_signer):
         health = (await c.get("/health")).json()["mcps"]
     assert man["tool_definitions_hash"] == listed["tool_definitions_hash"]
     assert health["tool_definitions_hash"] == listed["tool_definitions_hash"]
-    assert man["count"] == 36 and man["kid"] == server_signer.kid
+    assert man["count"] == 43 and man["kid"] == server_signer.kid
     wire = {t["name"]: t["_meta"][mcps.META_TOOL_SIG] for t in tools}
     for row in man["tools"]:
         assert row["tool_signature"]["tool_hash"] == wire[row["name"]]["tool_hash"], row["name"]

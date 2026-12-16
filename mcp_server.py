@@ -1,4 +1,4 @@
-"""FoundryNet MCP Server — 36 tools wrapping the live Forge v1 API,
+"""FoundryNet MCP Server — 43 tools wrapping the live Forge v1 API,
 gated per-client by fnet_ tier (Free vs Pro) as of 2026-05-28.
 
 Connects any AI agent to industrial equipment over the Model Context
@@ -12,7 +12,7 @@ Protocol so any compatible agent (Claude Desktop, Cursor, etc.) can:
 Per-call gating (see gating.py): every tools/call must carry a
 `Authorization: Bearer <Forge API key>` header on the wire. The middleware
 validates the key against Supabase, resolves the tier (free/sandbox -> the 20
-free tools, 100 calls/mo; pro -> all 36, 10 000 calls/mo), and atomically
+free tools, 100 calls/mo; pro -> all 43, 10 000 calls/mo), and atomically
 increments a monthly counter. Tier, cap and payment violations surface as
 structured JSON ToolError payloads with
 `upgrade_url: forge.foundrynet.io/pricing`.
@@ -88,7 +88,7 @@ if not FOUNDRYNET_API_KEY:
 # version= is required: without it FastMCP reports its OWN library version as
 # serverInfo.version, so the handshake advertised whatever fastmcp release was
 # built last (3.4.5) instead of ours. Keep in sync with server.json.
-mcp = FastMCP("foundrynet", version="3.5.0")
+mcp = FastMCP("foundrynet", version="3.6.0")
 
 # Per-client tier gating. Free keys see 7 tools (read-only + fire_sandbox +
 # correct_mapping + get_coverage, 100/mo); Pro keys see all 14 (10 000/mo).
@@ -101,6 +101,41 @@ from gating import (  # noqa: E402 — needs mcp instantiated first
     TenantContextUnavailable, bind_caller, release_caller, enforce_call,
 )
 mcp.add_middleware(GatingMiddleware())
+
+
+# ── Side-effect declarations (tools/list `annotations` + `_meta.read_only`) ──
+# Every tool declares whether calling it is side-effect free, so an agent's host
+# can auto-approve reads and put writes behind a confirmation. Two carriers,
+# both serialized by tools/list:
+#   * the MCP-standard ToolAnnotations: readOnlyHint, and for a tool that is NOT
+#     read-only, destructiveHint and idempotentHint set EXPLICITLY. The spec
+#     defaults for an absent hint are destructive=true, idempotent=false, so
+#     leaving them out would tell a host every write is destructive.
+#   * `_meta.read_only`, a plain boolean for hosts that do not read annotations.
+#
+# THE RULE: read_only=true only when the forge-prod endpoint the tool calls
+# neither BILLS (no Stripe meter, no per-call price) nor WRITES account data (no
+# row created, changed or deleted, no event fired, nothing settled). Two things
+# every authenticated call does are not counted as writes: the visibility
+# ledger row forge-prod logs at $0.00 per call, and rate-limit counters.
+# A tool that bills is read_only=false even when it persists nothing, because a
+# host auto-approving it would be spending the customer's money unasked.
+# Asserted per tool, through the real tools/list, by tests/test_tool_effects.py.
+from mcp.types import ToolAnnotations  # noqa: E402
+
+
+def _effects(read_only: bool, *, destructive: bool = False,
+             idempotent: bool = False) -> dict:
+    """Decorator kwargs declaring one tool's side effects."""
+    if read_only:
+        ann = ToolAnnotations(readOnlyHint=True)
+    else:
+        ann = ToolAnnotations(readOnlyHint=False, destructiveHint=destructive,
+                              idempotentHint=idempotent)
+    return {"annotations": ann, "meta": {"read_only": read_only}}
+
+
+READ = _effects(True)
 
 
 # ── HTTP plumbing ────────────────────────────────────────────────────────────
@@ -217,6 +252,11 @@ _SAFE_POST_PATHS = frozenset({
     "/v1/identify",
 })
 _SAFE_POST_PREFIXES = ("/v1/diagnose/",)
+# POSTs with an id in the MIDDLE of the path, so neither list above can name
+# them. chain/verify re-verifies stored rows and writes nothing (forge-prod
+# v1_machine_chain_verify), so a lost response may be asked for again. Matched
+# on the WHOLE path with exactly one id segment: a lookalike is not covered.
+_SAFE_POST_SHAPES = (("v1", "machines", None, "chain", "verify"),)
 # Safe only when the request does not ask for a side effect, keyed on the field
 # that causes one.
 _CONDITIONALLY_SAFE_POSTS = {"/v1/predict_breach": "settle"}
@@ -228,6 +268,12 @@ def _post_has_no_effect(path: str, body: Optional[dict]) -> bool:
         return True
     if any(p.startswith(x) for x in _SAFE_POST_PREFIXES):
         return True
+    segs = tuple(p.strip("/").split("/"))
+    for shape in _SAFE_POST_SHAPES:
+        if len(segs) == len(shape) and all(
+                (want is None and got) or want == got
+                for want, got in zip(shape, segs)):
+            return True
     flag = _CONDITIONALLY_SAFE_POSTS.get(p)
     if flag is not None:
         # Absent or falsey means no side effect. Anything else, including a
@@ -419,7 +465,7 @@ _request = _call_forge_raw
 
 # ── Tool 1: identify_machine ─────────────────────────────────────────────────
 
-@mcp.tool
+@mcp.tool(**_effects(False, idempotent=True))
 async def identify_machine(
     oem: str,
     model: str,
@@ -454,7 +500,7 @@ async def identify_machine(
 
 # ── Tool 2: normalize_telemetry ──────────────────────────────────────────────
 
-@mcp.tool
+@mcp.tool(**_effects(False))
 async def normalize_telemetry(
     data: dict,
     machine_id: Optional[str] = None,
@@ -503,7 +549,7 @@ async def normalize_telemetry(
 
 # ── Tool 3: query_machine_history ────────────────────────────────────────────
 
-@mcp.tool
+@mcp.tool(**READ)
 async def query_machine_history(
     mint_id: str,
     from_dt: Optional[str] = None,
@@ -540,7 +586,7 @@ async def query_machine_history(
 
 # ── Tool 4: create_automation ────────────────────────────────────────────────
 
-@mcp.tool
+@mcp.tool(**READ)
 async def create_automation(
     mint_id: str,
     instruction: str,
@@ -581,7 +627,7 @@ async def create_automation(
 
 # ── Tool 5: activate_automation ──────────────────────────────────────────────
 
-@mcp.tool
+@mcp.tool(**_effects(False))
 async def activate_automation(
     machine_id: str,
     name: str,
@@ -633,7 +679,7 @@ async def activate_automation(
 
 # ── Tool 6: list_automations ─────────────────────────────────────────────────
 
-@mcp.tool
+@mcp.tool(**READ)
 async def list_automations(machine_id: str) -> dict:
     """List all active automations / triggers configured for one machine.
 
@@ -656,7 +702,7 @@ async def list_automations(machine_id: str) -> dict:
 # returns 403 to any API key that tries. Surfacing the boundaries to agents is
 # deliberate: an agent that can see the limits can stay inside them.
 
-@mcp.tool
+@mcp.tool(**READ)
 async def list_guardrails(machine_id: str) -> dict:
     """List the hard safety guardrails configured on one machine.
 
@@ -676,7 +722,7 @@ async def list_guardrails(machine_id: str) -> dict:
                              params={"machine_id": machine_id})
 
 
-@mcp.tool
+@mcp.tool(**READ)
 async def check_guardrail(machine_id: str, proposed: dict,
                           agent_id: Optional[str] = None) -> dict:
     """Test whether a proposed action would be blocked, WITHOUT attempting it.
@@ -734,7 +780,7 @@ async def check_guardrail(machine_id: str, proposed: dict,
 
 # ── Tool 7: disable_automation ───────────────────────────────────────────────
 
-@mcp.tool
+@mcp.tool(**_effects(False, idempotent=True))
 async def disable_automation(trigger_id: str) -> dict:
     """Pause an automation trigger without deleting it. The trigger stops
     evaluating against incoming /v1/normalize calls but its configuration
@@ -752,7 +798,7 @@ async def disable_automation(trigger_id: str) -> dict:
 
 # ── Tool 8: delete_automation ────────────────────────────────────────────────
 
-@mcp.tool
+@mcp.tool(**_effects(False, destructive=True, idempotent=True))
 async def delete_automation(trigger_id: str) -> dict:
     """Soft-deletes the trigger (recoverable for 30 days via
     restore_automation). The trigger immediately stops evaluating against
@@ -773,7 +819,7 @@ async def delete_automation(trigger_id: str) -> dict:
 
 # ── Tool 9: query_webhook_history ────────────────────────────────────────────
 
-@mcp.tool
+@mcp.tool(**READ)
 async def query_webhook_history(trigger_id: str, limit: int = 10) -> dict:
     """Show webhook delivery history for a trigger — HTTP status codes,
     response times, retry counts, errors. Use to verify webhooks are
@@ -794,7 +840,7 @@ async def query_webhook_history(trigger_id: str, limit: int = 10) -> dict:
 
 # ── Tool 10: restore_automation ──────────────────────────────────────────────
 
-@mcp.tool
+@mcp.tool(**_effects(False, idempotent=True))
 async def restore_automation(trigger_id: str) -> dict:
     """Restore a previously soft-deleted automation trigger within its 30-day
     recovery window. Re-enables the trigger so it evaluates against
@@ -814,7 +860,7 @@ async def restore_automation(trigger_id: str) -> dict:
 
 # ── Tool 11: verify_record (backward-compat alias: verify_on_chain) ──────────
 
-@mcp.tool
+@mcp.tool(**_effects(False))
 async def verify_record(
     mint_id: Optional[str] = None,
     payload: Optional[dict] = None,
@@ -901,7 +947,7 @@ async def verify_on_chain(
 # attestation of that hash. Returns the echo response, the tx_signature, and
 # a verify_url so the dev can see the attestation receipt themselves.
 
-@mcp.tool
+@mcp.tool(**_effects(False))
 async def fire_sandbox(
     condition_text: str,
     message: str = "Spindle load crossed 85%. Sandbox demo fire.",
@@ -983,7 +1029,7 @@ def _feedback_mapping_id(source_field: str, oem_hint: Optional[str]) -> str:
     return hashlib.sha256(key.encode("utf-8")).hexdigest()[:16]
 
 
-@mcp.tool
+@mcp.tool(**_effects(False))
 async def correct_mapping(
     source_field: str,
     confirmed_canonical: str,
@@ -1028,7 +1074,7 @@ async def correct_mapping(
 
 # ── Tool 14: get_coverage ────────────────────────────────────────────────────
 
-@mcp.tool
+@mcp.tool(**READ)
 async def get_coverage(oem: Optional[str] = None) -> dict:
     """Ask Forge what it can normalize BEFORE you try.
 
@@ -1069,7 +1115,7 @@ async def get_coverage(oem: Optional[str] = None) -> dict:
 
 # ── Tool 15: predict ─────────────────────────────────────────────────────────
 
-@mcp.tool
+@mcp.tool(**_effects(False))
 async def predict(
     time_series: list[float],
     canonical_field: Optional[str] = None,
@@ -1103,7 +1149,7 @@ async def predict(
 
 # ── Tool 16: predict_breach ──────────────────────────────────────────────────
 
-@mcp.tool
+@mcp.tool(**_effects(False))
 async def predict_breach(
     time_series: list[float],
     threshold: float,
@@ -1146,7 +1192,7 @@ async def predict_breach(
 
 # ── Tool 17: remaining_life ──────────────────────────────────────────────────
 
-@mcp.tool
+@mcp.tool(**_effects(False))
 async def remaining_life(
     time_series: list[float],
     failure_threshold: float,
@@ -1186,7 +1232,7 @@ async def remaining_life(
 
 # ── Tool 18: predict_batch ───────────────────────────────────────────────────
 
-@mcp.tool
+@mcp.tool(**_effects(False))
 async def predict_batch(machines: list[dict]) -> dict:
     """Predict for an entire FLEET in one call instead of one request per machine.
     A 200-machine factory shouldn't make 200 round-trips — pass them all here and
@@ -1213,7 +1259,7 @@ async def predict_batch(machines: list[dict]) -> dict:
 
 # ── Tool 19: fleet_health ────────────────────────────────────────────────────
 
-@mcp.tool
+@mcp.tool(**_effects(False))
 async def fleet_health(machines: list[dict]) -> dict:
     """Roll a fleet of machine predictions up into a single health dashboard: a
     fleet health score, a critical/elevated/moderate/healthy risk distribution,
@@ -1237,7 +1283,7 @@ async def fleet_health(machines: list[dict]) -> dict:
 
 # ── Tool 20: detect_anomalies ────────────────────────────────────────────────
 
-@mcp.tool
+@mcp.tool(**READ)
 async def detect_anomalies(
     values: list[float],
     canonical_field: Optional[str] = None,
@@ -1270,7 +1316,7 @@ async def detect_anomalies(
 
 # ── Tool 21: machine_intelligence ────────────────────────────────────────────
 
-@mcp.tool
+@mcp.tool(**_effects(False))
 async def machine_intelligence(
     machine_id: str,
     telemetry: dict,
@@ -1311,7 +1357,7 @@ async def machine_intelligence(
 
 # ── Tool 22: prediction_accuracy ─────────────────────────────────────────────
 
-@mcp.tool
+@mcp.tool(**READ)
 async def prediction_accuracy() -> dict:
     """Report how well the kernel's predictions have matched reality: total and
     evaluated prediction counts, breach-prediction accuracy %, forecast mean
@@ -1334,7 +1380,7 @@ async def prediction_accuracy() -> dict:
 # (capabilities.py). They are the stickiest daily-operations surface, so they
 # belong on the MCP gateway too, not just REST.
 
-@mcp.tool
+@mcp.tool(**READ)
 async def calculate_oee(machine_id: str, period: str = "shift") -> dict:
     """Overall Equipment Effectiveness (OEE = Availability × Performance ×
     Quality) for one machine over a period, computed from telemetry the kernel
@@ -1352,7 +1398,7 @@ async def calculate_oee(machine_id: str, period: str = "shift") -> dict:
     return await _call_forge("GET", f"/v1/oee/{_seg('machine_id', machine_id)}", params={"period": period})
 
 
-@mcp.tool
+@mcp.tool(**READ)
 async def fleet_oee(period: str = "shift") -> dict:
     """Fleet-wide OEE: per-machine cards plus a fleet-average OEE, worst
     performers surfaced first.
@@ -1366,7 +1412,7 @@ async def fleet_oee(period: str = "shift") -> dict:
     return await _call_forge("GET", "/v1/oee/fleet", params={"period": period})
 
 
-@mcp.tool
+@mcp.tool(**READ)
 async def energy_consumption(machine_id: str, period: str = "shift") -> dict:
     """Energy consumption and cost for a machine over a period, derived from the
     cumulative energy_kwh counter, with baseline comparison and anomaly
@@ -1382,7 +1428,7 @@ async def energy_consumption(machine_id: str, period: str = "shift") -> dict:
     return await _call_forge("GET", f"/v1/energy/{_seg('machine_id', machine_id)}", params={"period": period})
 
 
-@mcp.tool
+@mcp.tool(**READ)
 async def shift_report(which: str = "current") -> dict:
     """A shift handover report across the fleet: OEE, energy, alerts, and actions
     per machine, plus an AI-generated narrative summary. Auto-generated at each
@@ -1401,7 +1447,7 @@ async def shift_report(which: str = "current") -> dict:
     return await _call_forge("GET", path)
 
 
-@mcp.tool
+@mcp.tool(**_effects(False))
 async def diagnose_machine(
     machine_id: str,
     event_time: Optional[str] = None,
@@ -1428,7 +1474,7 @@ async def diagnose_machine(
 # ── Tool 28 (meta): get_agent_card ───────────────────────────────────────────
 # NOT counted in the headline "27 MCP tools" — it's a meta/credentials tool.
 
-@mcp.tool
+@mcp.tool(**READ)
 async def get_agent_card(agent_id: Optional[str] = None) -> dict:
     """Get the credentials and trust score of an agent connected to this kernel —
     its capabilities, computed trust score, governance constraints, and verified
@@ -1450,7 +1496,7 @@ async def get_agent_card(agent_id: Optional[str] = None) -> dict:
     return await _call_forge("GET", f"/v1/agents/{_seg('agent_id', agent_id or 'builtin')}/card")
 
 
-@mcp.tool
+@mcp.tool(**READ)
 async def list_agents(capability: Optional[str] = None,
                       min_trust_score: Optional[float] = None,
                       machine_id: Optional[str] = None) -> dict:
@@ -1486,7 +1532,7 @@ async def list_agents(capability: Optional[str] = None,
 
 # ── Tool 29: health_index ────────────────────────────────────────────────────
 
-@mcp.tool
+@mcp.tool(**_effects(False))
 async def health_index(machine_id: str, period: str = "shift") -> dict:
     """Compute a composite health index (0-1) for a machine by fusing ALL
     available sensor readings against a healthy baseline. USE WHEN your agent
@@ -1506,7 +1552,7 @@ async def health_index(machine_id: str, period: str = "shift") -> dict:
 # rule is stored and evaluated on every normalize call server-side, so the shop
 # runs nothing locally. Firings are logged with the message a shop owner reads.
 
-@mcp.tool
+@mcp.tool(**_effects(False))
 async def set_alert(field: str, type: str = "threshold", machine_id: str = "all",
                     op: str | None = None, value: float | None = None,
                     direction: str | None = None, min_change: float | None = None,
@@ -1542,7 +1588,7 @@ async def set_alert(field: str, type: str = "threshold", machine_id: str = "all"
     return await _call_forge("POST", "/v1/alerts", body=body)
 
 
-@mcp.tool
+@mcp.tool(**READ)
 async def list_alerts() -> dict:
     """Every active alert rule on this account, across all machines, with its
     field (and a plain-English label), type, condition, and how it notifies.
@@ -1552,7 +1598,7 @@ async def list_alerts() -> dict:
     return await _call_forge("GET", "/v1/alerts")
 
 
-@mcp.tool
+@mcp.tool(**_effects(False, destructive=True, idempotent=True))
 async def delete_alert(alert_id: str) -> dict:
     """Remove an alert rule by its id (from list_alerts). Past firings stay in
     alert_history.
@@ -1561,7 +1607,7 @@ async def delete_alert(alert_id: str) -> dict:
     return await _call_forge("DELETE", f"/v1/alerts/{_seg('alert_id', alert_id)}")
 
 
-@mcp.tool
+@mcp.tool(**READ)
 async def alert_history(machine_id: str | None = None, severity: str | None = None,
                         limit: int = 20) -> dict:
     """Recent alert firings, newest first: machine, what changed and by how much,
@@ -1576,6 +1622,284 @@ async def alert_history(machine_id: str | None = None, severity: str | None = No
     if severity:
         params["severity"] = severity
     return await _call_forge("GET", "/v1/alerts/history", params=params)
+
+
+# ── Tools 37-43: machine records, proofs, schema, webhooks, attestation ─────
+# The agent-facing half of the proof surface forge-prod already serves over
+# REST. Five read, two write. machine_records needs forge-prod #386.
+
+@mcp.tool(**READ)
+async def chain_verify(
+    machine_id: str,
+    from_depth: Optional[int] = None,
+    to_depth: Optional[int] = None,
+    record: Optional[dict] = None,
+) -> dict:
+    """Re-verify one of YOUR machines' record chain against what Forge stored.
+
+    Walks the stored chain from its enrollment (depth 0) forward, re-verifying
+    every row from its stored bytes (hash + Ed25519 signature) and checking each
+    link to the row before it. Pass `record` (a machine-scoped record you hold,
+    exactly as issued) to also check that record: its hash, its signature, that
+    it is the record stored at its depth, and that it links to the stored record
+    before it.
+
+    Args:
+      machine_id  mint_id or internal_id of a machine on your account
+      from_depth  first depth to walk (default 0)
+      to_depth    last depth to walk (default: the record's depth if `record`
+                  is given, otherwise the stored head)
+      record      optional record to locate and check in the stored chain
+
+    Returns forge-prod's verdict: `chain_intact` (bool) and, when it is false,
+    `first_break_depth` and `breaks` (each with depth, kind, detail). Neither
+    field is a completeness claim about rows past the window walked. Another
+    tenant's machine is a 404.
+
+    Read-only: it reads and re-verifies stored rows and writes nothing. Free; a
+    long walk costs rate-limit units (one per 100 rows walked), and a key may
+    run only a few at once (429 `chain_verify_concurrency`).
+
+    USE WHEN: a user or counterparty asks "has this machine's record been
+    altered?", "prove the history is intact", or hands you a record and asks
+    whether Forge holds it at that position.
+    """
+    body: dict = {}
+    if from_depth is not None: body["from_depth"] = from_depth
+    if to_depth is not None:   body["to_depth"] = to_depth
+    if record is not None:     body["record"] = record
+    return await _call_forge(
+        "POST", f"/v1/machines/{_seg('machine_id', machine_id)}/chain/verify",
+        body=body)
+
+
+@mcp.tool(**READ)
+async def proof_lookup(nte_hash: str) -> dict:
+    """Fetch and re-verify one of YOUR stored proof records by its nte_hash.
+
+    Returns the full stored proof record, with a verdict recomputed from the
+    STORED canonical bytes, so it also answers whether the row was altered in
+    the database after it was signed.
+
+    Tenant-scoped on the hash: "not found" (404 `proof_not_found`) means "not
+    yours or not ours", deliberately indistinguishable, so a hash cannot be used
+    to confirm another tenant's record exists.
+
+    Read-only and free.
+
+    USE WHEN: you have an `nte_hash` (from attest_readings, from a
+    machine_records row, from a record a user pasted) and need the record
+    behind it, or proof it verifies.
+    """
+    return await _call_forge("GET", f"/v1/proofs/{_seg('nte_hash', nte_hash)}")
+
+
+@mcp.tool(**READ)
+async def canonical_fields(vertical: Optional[str] = None,
+                          prefix: Optional[str] = None) -> dict:
+    """List the canonical fields Forge knows: per field its vertical/namespace,
+    unit, physical quantity, declared type and physics bounds.
+
+    Args:
+      vertical  only fields of this vertical
+      prefix    only fields whose name starts with this (e.g. "spindle")
+
+    Returns {count, registry_version, fields: {name: {...}}}. These names are
+    exactly what attest_readings accepts as `field`, and what set_alert and
+    check_guardrail validate against.
+
+    Read-only and free.
+
+    USE WHEN: you need the exact canonical field name and unit before calling
+    attest_readings or set_alert, or want to see what a vertical covers. For
+    which OEMs route to which vertical, use get_coverage.
+    """
+    params: dict = {}
+    if vertical is not None: params["vertical"] = vertical
+    if prefix is not None:   params["prefix"] = prefix
+    return await _call_forge("GET", "/v1/canonical-fields", params=params or None)
+
+
+@mcp.tool(**READ)
+async def machine_list(limit: int = 50, site: Optional[str] = None) -> dict:
+    """List the machines registered on YOUR account, newest first.
+
+    Args:
+      limit  max machines (1-200, default 50; forge-prod caps at 200)
+      site   only machines at this site
+
+    Returns {machines: [...], count, limit}. Tenant-scoped: a key sees only its
+    own account's machines.
+
+    Read-only and free.
+
+    USE WHEN: you need a machine_id and the user did not give one, or the user
+    asks "what machines do I have?".
+    """
+    params: dict = {"limit": limit}
+    if site is not None:
+        params["site"] = site
+    return await _call_forge("GET", "/v1/machines", params=params)
+
+
+@mcp.tool(**READ)
+async def machine_records(
+    machine_id: str,
+    from_dt: Optional[str] = None,
+    to_dt: Optional[str] = None,
+    cursor: Optional[str] = None,
+    limit: int = 100,
+) -> dict:
+    """Page through one of YOUR machines' history rows, oldest first, each with
+    its proof reference.
+
+    REQUIRES forge-prod PR #386 to be deployed. Until it is, forge-prod has no
+    such route and this tool returns a 404 error.
+
+    Args:
+      machine_id  mint_id or internal_id of a machine on your account
+      from_dt     ISO-8601; rows ingested at or after this (sent as `from`)
+      to_dt       ISO-8601; rows ingested before this (sent as `to`)
+      cursor      the `next_cursor` from the previous page
+      limit       rows per page, 1-1000 (default 100)
+
+    Returns {machine_id, from, to, limit, count, records, next_cursor,
+    proof_references}. Each record: id, created_at, observed_at, ingested_at,
+    canonical_data, nte_hash, proof. `nte_hash` is the signed record the row
+    came from (resolve it with proof_lookup); it is null on rows that came from
+    normalize_telemetry. `proof_references: false` means forge-prod is serving
+    rows without their proof reference at all (its migration is not applied).
+
+    PAGING: pass `next_cursor` back as `cursor` until `next_cursor` is null.
+
+    Read-only and free.
+
+    USE WHEN: you need the raw record trail for a machine together with the
+    proof behind each row, e.g. to hand an auditor the readings and the record
+    that signed them. For aggregates or field projection use
+    query_machine_history instead.
+    """
+    if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 1000:
+        raise ToolError(json.dumps(_invalid_argument("limit", limit, "must be 1-1000")))
+    params: dict = {"limit": limit}
+    if from_dt is not None: params["from"] = from_dt
+    if to_dt is not None:   params["to"] = to_dt
+    if cursor is not None:  params["cursor"] = cursor
+    return await _call_forge(
+        "GET", f"/v1/machines/{_seg('machine_id', machine_id)}/records",
+        params=params)
+
+
+# forge-prod WEBHOOK_EVENTS. Mirrored because forge-prod silently DROPS an
+# unknown event name when at least one other name in the list is valid, so a
+# typo ("alerts") would register a webhook that never fires for it.
+WEBHOOK_EVENTS = ("alert", "reading", "approval", "shift_report",
+                  "normalize", "predict_breach", "guardrail_triggered")
+
+
+@mcp.tool(**_effects(False))
+async def webhook_register(url: str, events: list[str],
+                           secret: Optional[str] = None) -> dict:
+    """Register a webhook: Forge POSTs each matching event to `url`, signed
+    `X-Forge-Signature: sha256=<HMAC-SHA256 of the raw body>`.
+
+    Args:
+      url     public https:// endpoint (private/internal addresses are refused)
+      events  one or more of: alert, approval, normalize, predict_breach,
+              guardrail_triggered, reading, shift_report
+      secret  your own HMAC secret (16-200 chars). Omit it and Forge generates
+              one and returns it ONCE as `hmac_secret`; tell the user to store it
+
+    WHAT ACTUALLY FIRES, stated plainly:
+      - `reading` and `shift_report` are accepted but are currently NEVER
+        emitted by forge-prod. A webhook subscribed only to them stays silent.
+      - Readings attested with attest_readings emit NO webhook event of any
+        kind; `normalize` fires for normalize_telemetry only.
+    An unknown event name is refused here, before anything is registered.
+
+    Delivery: 3 attempts with exponential backoff, then dead-lettered; it never
+    blocks ingest. Each call registers a NEW endpoint (not idempotent).
+
+    Write; free. Needs a key with the webhook permission.
+
+    USE WHEN: the user wants Forge to push events to their own system ("send
+    alerts to this URL", "notify my endpoint when a breach is predicted").
+    """
+    if not isinstance(events, list) or not events:
+        raise ToolError(json.dumps(_invalid_argument(
+            "events", events, f"must be a non-empty list of: {', '.join(WEBHOOK_EVENTS)}")))
+    unknown = [e for e in events if e not in WEBHOOK_EVENTS]
+    if unknown:
+        raise ToolError(json.dumps(_invalid_argument(
+            "events", unknown, f"holds unknown event(s); valid: {', '.join(WEBHOOK_EVENTS)}")))
+    body: dict = {"url": url, "events": events}
+    if secret is not None:
+        body["secret"] = secret
+    return await _call_forge("POST", "/v1/webhooks", body=body)
+
+
+@mcp.tool(**_effects(False))
+async def attest_readings(
+    machine_id: str,
+    readings: list[dict],
+    observed_at: Optional[str] = None,
+    oem: Optional[str] = None,
+    idempotency_key: Optional[str] = None,
+    locale: Optional[str] = None,
+) -> dict:
+    """Attest readings whose canonical field you already know, sealed into ONE
+    signed record chained onto the machine's history. No translation: unlike
+    normalize_telemetry, the field names are taken as given.
+
+    Args:
+      machine_id       mint_id or internal_id of a machine on your account
+      readings         list of {field, value, unit?}. `field` must be a
+                       registered canonical field name (see canonical_fields);
+                       `value` is ONE number, string, boolean or null; `unit`
+                       declares the value's unit so Forge converts it
+      observed_at      ISO-8601 time the readings were taken
+      oem              selects the vendor state decoder for state fields
+      idempotency_key  your label for this submission. Repeating the same
+                       request under the same key returns the record already
+                       filed: nothing is signed or billed twice. Same key with
+                       different content is a 409
+      locale           how numeric STRINGS are read (e.g. "de_DE")
+
+    Each reading is judged as normalize judges a resolved value (type gate,
+    sentinel check, unit conversion, vendor state decode, physics bounds) and
+    gets a `status`: valid, rejected (value null, `reason` says why; the
+    rejection is itself attested), signed (no physics bounds declared, so
+    nothing physical was compared; NOT "valid"), or abstained. `all_valid` is
+    true only when every reading is `valid`. A field named twice, an
+    unregistered field, or an unusable unit is a 422 and nothing is signed.
+
+    Attested readings emit NO webhook event.
+
+    Write; BILLED at $0.25 per 1,000 readings filed (meter
+    attest_reading_event). Not retried after a lost response, because the
+    record may already be filed: on a network error, repeat the call with the
+    same idempotency_key and Forge returns the filed record instead of a
+    second one.
+
+    USE WHEN: your agent has values for known canonical fields (from a PLC tag
+    map, a historian, a sensor it already understands) and needs a signed,
+    chained record of them. Use normalize_telemetry instead when the field
+    names are raw vendor names.
+    """
+    if not isinstance(readings, list) or not readings:
+        raise ToolError(json.dumps(_invalid_argument(
+            "readings", readings, "must be a non-empty list of {field, value, unit?}")))
+    for i, r in enumerate(readings):
+        if not isinstance(r, dict) or not isinstance(r.get("field"), str) \
+                or not r["field"].strip() or "value" not in r:
+            raise ToolError(json.dumps(_invalid_argument(
+                f"readings[{i}]", r, "must be an object with a `field` name and a `value`")))
+    body: dict = {"machine_id": machine_id, "readings": readings}
+    if observed_at is not None:     body["observed_at"] = observed_at
+    if oem is not None:             body["oem"] = oem
+    if idempotency_key is not None: body["idempotency_key"] = idempotency_key
+    if locale is not None:          body["locale"] = locale
+    return await _call_forge("POST", "/v1/attest/readings", body=body)
 
 
 # ── Health route (mounted on the SSE app via FastMCP custom_route) ──────────
@@ -1760,7 +2084,12 @@ async def server_card(request: Request) -> JSONResponse:
     in each tool's `@mcp.tool` decorator and are returned via tools/list."""
     # Derive the count from the live registry so it can never drift from the
     # actual set of @mcp.tool-decorated tools returned by tools/list.
-    _tc = len(await mcp.list_tools())
+    _registered = await mcp.list_tools()
+    _tc = len(_registered)
+    # read_only per tool, read off the same annotations tools/list serializes,
+    # so the card cannot disagree with the protocol about a tool's effects.
+    _ro = {t.name: bool(t.annotations and t.annotations.readOnlyHint)
+           for t in _registered}
     return JSONResponse(
         {
             "version":   "1.0",
@@ -1778,7 +2107,7 @@ async def server_card(request: Request) -> JSONResponse:
                 "action. The agent watches; you stay in the loop."
             ),
             # Smithery (and MCP-canonical) — lets the publish skip its scan.
-            "serverInfo": {"name": "Forge by FoundryNet", "version": "3.5.0"},
+            "serverInfo": {"name": "Forge by FoundryNet", "version": "3.6.0"},
             "serverUrl": "https://mcp.foundrynet.io/mcp",
             "transport": "streamable-http",
             "auth": {
@@ -1826,7 +2155,7 @@ async def server_card(request: Request) -> JSONResponse:
                 ),
             },
             "tools_count": _tc,
-            "tools": [
+            "tools": [dict(entry, read_only=_ro.get(entry["name"])) for entry in [
                 {"name": "identify_machine",
                  "description": "Provision a stable machine identity (mint_id) for an OEM/model/serial machine. Idempotent."},
                 {"name": "normalize_telemetry",
@@ -1899,7 +2228,21 @@ async def server_card(request: Request) -> JSONResponse:
                  "description": "Return the identity card of an agent connected to this kernel: usage-derived trust score, query/action counts, and verified work summary. Meta/credentials tool, scoped to this kernel instance and included in your subscription."},
                 {"name": "list_agents",
                  "description": "List other agents connected to this kernel instance, filtered by capability, minimum trust score, and machine access. For coordination and work delegation between agents on this kernel; included in your subscription."},
-            ],
+                {"name": "chain_verify",
+                 "description": "Re-verify a machine's stored record chain from its enrollment forward (hash, signature and link per row), optionally checking a record you hold. Returns chain_intact and, if broken, where. Read-only."},
+                {"name": "proof_lookup",
+                 "description": "Fetch and re-verify one of your stored proof records by its nte_hash, from the stored bytes. Read-only."},
+                {"name": "canonical_fields",
+                 "description": "List canonical fields with unit, physical quantity, type and physics bounds, filterable by vertical or name prefix. Read-only."},
+                {"name": "machine_list",
+                 "description": "List the machines registered on your account, newest first. Read-only."},
+                {"name": "machine_records",
+                 "description": "Page through a machine's history rows with the proof reference (nte_hash) behind each, cursor-paginated. Read-only."},
+                {"name": "webhook_register",
+                 "description": "Register an HMAC-signed webhook for Forge events (alert, approval, normalize, predict_breach, guardrail_triggered)."},
+                {"name": "attest_readings",
+                 "description": "Attest readings for known canonical fields into one signed, chained record, each value unit-converted and bounds-checked. $0.25 per 1,000 readings."},
+            ]],
             "categories": [
                 "industrial", "manufacturing", "iot",
                 "automation", "tamper-evident",
@@ -1958,7 +2301,7 @@ async def wellknown_mcp_json(request: Request) -> JSONResponse:
         "description": ("Industrial AI infrastructure. MCP tools for cross-OEM "
                         "equipment normalization, prediction, and governance. "
                         "53 vendor packs across 20 verticals, 366 canonical fields."),
-        "version": "3.5.0",
+        "version": "3.6.0",
         "url": endpoint,
         "endpoint": endpoint,
         "transport": ["streamable-http"],
@@ -1987,7 +2330,7 @@ async def wellknown_agent_card(request: Request) -> JSONResponse:
                         "and machine identity for industrial equipment. 53 vendor packs "
                         "across 20 verticals, 366 canonical fields."),
         "url": "https://mcp.foundrynet.io/mcp",
-        "version": "3.5.0",
+        "version": "3.6.0",
         "capabilities": {"tools": ["normalize", "identify", "query_corpus",
                                    "coverage", "health_check"]},
         "provider": {"name": "FoundryNet", "url": "https://foundrynet.io"},
@@ -2133,7 +2476,7 @@ async def wellknown_a2a_agent_json(request: "Request") -> JSONResponse:
                         "physics-validated readings, health index, failure prediction, "
                         "and trust scoring for agents connected to this kernel."),
         "url": "https://mcp.foundrynet.io",
-        "version": "3.5.0",
+        "version": "3.6.0",
         "capabilities": {"streaming": True, "pushNotifications": False,
                          "stateTransitionHistory": True},
         "skills": [

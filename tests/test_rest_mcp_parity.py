@@ -66,6 +66,29 @@ DECLARED_NARROWER = {
     # LANE_REQUESTS R-12.
     ("verify_record", "POST", "/v1/verify_record"),
     ("verify_record", "POST", "/v1/settle"),
+    # 3.6.0 proof/record surface. None carries a meter on REST, and
+    # attest/readings rides normalize_call, which a sandbox key may call. They
+    # are Pro-only on MCP because the free tier is asserted NAME-FOR-NAME equal
+    # to forge-prod's `_FREE_TOOL_NAMES` echo below: promoting any of them is a
+    # tier decision that must land in forge-prod's echo in the same change, so
+    # it is the owner's call, not this PR's. MCP narrower is the safe side.
+    ("chain_verify", "POST", "/v1/machines/{}/chain/verify"),
+    ("proof_lookup", "GET", "/v1/proofs/{}"),
+    ("canonical_fields", "GET", "/v1/canonical-fields"),
+    ("machine_list", "GET", "/v1/machines"),
+    ("machine_records", "GET", "/v1/machines/{}/records"),
+    ("webhook_register", "POST", "/v1/webhooks"),
+    ("attest_readings", "POST", "/v1/attest/readings"),
+}
+
+# Tools TOOL_COSTS prices that forge-prod's TOOL_COSTS does not list yet. Pinned
+# exactly, like DECLARED_NARROWER: forge-prod adding one must fail the test so
+# the entry is removed here, and a new MCP-only price must be declared on
+# purpose. All 3.6.0; forge-prod's ledger (`_endpoint_to_tool`) does not name
+# them either, and logs attest/readings as normalize_telemetry.
+MCP_ONLY_PRICED = {
+    "chain_verify", "proof_lookup", "canonical_fields", "machine_list",
+    "machine_records", "webhook_register", "attest_readings",
 }
 
 
@@ -76,7 +99,7 @@ def test_the_extraction_itself_worked():
 def test_every_tool_maps_to_at_least_one_rest_endpoint():
     """A tool whose route cannot be read is a tool the measurement would omit."""
     r = toolroutes.resolved_routes()
-    assert len(r) == 36, f"read routes for {len(r)} of 36 tools: {sorted(r)}"
+    assert len(r) == 43, f"read routes for {len(r)} of 43 tools: {sorted(r)}"
     for tool, calls in r.items():
         assert calls, f"{tool} has no readable kernel call"
 
@@ -118,7 +141,7 @@ def test_free_tier_parity_rest_vs_mcp():
     wider = {r["key"] for r in rows if r["free_on_mcp"] and not r["free_on_rest"]}
 
     report = (
-        f"\nREST/MCP free-tier parity — n = {n} (tool, endpoint) pairs over 36 tools\n"
+        f"\nREST/MCP free-tier parity — n = {n} (tool, endpoint) pairs over 43 tools\n"
         f"  gate source   : {PROD.source}\n"
         f"  MCP free set  : {len(gating.FREE_TOOLS)} tools\n"
         f"  REST free set : {len(PROD.sandbox_free_tool_names)} tools (prod's echo)\n"
@@ -171,6 +194,14 @@ def test_prods_own_echo_list_matches_its_own_gate():
         ("restore_automation", "echo:paid", "gate:free"),
         ("verify_record", "echo:paid", "gate:free"),
         ("machine_intelligence", "echo:paid", "gate:free"),
+        # 3.6.0 — see DECLARED_NARROWER for why these are Pro-only on MCP.
+        ("chain_verify", "echo:paid", "gate:free"),
+        ("proof_lookup", "echo:paid", "gate:free"),
+        ("canonical_fields", "echo:paid", "gate:free"),
+        ("machine_list", "echo:paid", "gate:free"),
+        ("machine_records", "echo:paid", "gate:free"),
+        ("webhook_register", "echo:paid", "gate:free"),
+        ("attest_readings", "echo:paid", "gate:free"),
     }
     assert disagree == expected, (
         f"forge-prod's free-tool echo vs its own meter gate changed.\n"
@@ -196,9 +227,14 @@ def test_tool_costs_match_forge_prod_entry_for_entry():
     assert not missing, (
         f"tools with no entry in TOOL_COSTS — their call volume logs as 0.00 and "
         f"reads as free in the usage summary: {missing}")
-    # Tools prod serves and MCP does not are fine; the reverse is not.
-    mcp_only = sorted(set(mine) - set(prod))
-    assert not mcp_only, f"MCP prices tools forge-prod does not know: {mcp_only}"
+    # Tools prod serves and MCP does not are fine; the reverse is not, except
+    # the declared set, pinned exactly.
+    mcp_only = set(mine) - set(prod)
+    assert mcp_only == MCP_ONLY_PRICED, (
+        f"MCP prices tools forge-prod does not know.\n"
+        f"  undeclared: {sorted(mcp_only - MCP_ONLY_PRICED)}\n"
+        f"  declared but now in forge-prod (remove from MCP_ONLY_PRICED): "
+        f"{sorted(MCP_ONLY_PRICED - mcp_only)}")
 
 
 def test_truly_free_tools_are_a_subset_of_the_free_tier():
@@ -206,7 +242,7 @@ def test_truly_free_tools_are_a_subset_of_the_free_tier():
     tool the free tier does not, the narrower tier would be the wider one."""
     assert gating.TRULY_FREE_TOOLS <= gating.FREE_TOOLS
     assert gating.FREE_TOOLS <= gating.ALL_TOOLS
-    assert len(gating.ALL_TOOLS) == 36
+    assert len(gating.ALL_TOOLS) == 43
 
 
 def test_every_free_tool_is_priced_zero():

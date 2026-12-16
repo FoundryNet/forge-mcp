@@ -4,7 +4,7 @@ The cross-manufacturer industrial MCP server. Talk to any CNC, robot, or industr
 machine in natural language — machine identity, telemetry normalization across 52
 vendor packs in 20 verticals, plain-English automation, and tamper-evident work records.
 
-Hosted MCP over Streamable HTTP. 36 tools wrap the Forge v1 API: provision a stable machine
+Hosted MCP over Streamable HTTP. 43 tools wrap the Forge v1 API: provision a stable machine
 identity, normalize raw OEM telemetry into a canonical schema, query operational history,
 parse and activate plain-English automations, predict failures (TimesFM), score fleet health,
 and record every state-changing action as a verifiable, tamper-evident work record.
@@ -119,7 +119,7 @@ words — `build_info.json absent — deploy did not run stamp_build.py`, with
 `commit`, `content_hash` and `built_at` present and null — because a null that
 looks like a missing field is indistinguishable from a stamped build.
 
-## Tools (36)
+## Tools (43)
 
 Identity & data: `identify_machine`, `normalize_telemetry`, `query_machine_history`,
 `get_coverage`, `correct_mapping`. Automation: `create_automation`, `activate_automation`,
@@ -130,8 +130,15 @@ Identity & data: `identify_machine`, `normalize_telemetry`, `query_machine_histo
 `shift_report`, `diagnose_machine`, `health_index`. Guardrails: `check_guardrail`,
 `list_guardrails`. Agents on your kernel: `get_agent_card`,
 `list_agents`. Alerts: `set_alert`, `list_alerts`, `delete_alert`, `alert_history`.
-Work records: `verify_record`. Demo: `fire_sandbox` (the full watch → fire →
-settle loop, no card).
+Work records: `verify_record`. Records & proofs: `machine_list`, `machine_records`
+(needs forge-prod #386), `chain_verify`, `proof_lookup`, `canonical_fields`,
+`attest_readings` ($0.25 / 1,000 readings). Push: `webhook_register`. Demo:
+`fire_sandbox` (the full watch → fire → settle loop, no card).
+
+Every tool declares its side effects in `tools/list`: the MCP-standard
+`annotations.readOnlyHint` (plus `destructiveHint` / `idempotentHint` on writes)
+and `_meta.read_only`. `read_only` is true only when the call neither bills nor
+writes; the server card carries the same flag per tool.
 
 `get_agent_card` and `list_agents` are scoped to the agents connected to your kernel instance
 (their capabilities, trust scores, and machine access) and are included in your subscription —
@@ -186,7 +193,7 @@ Get a free `fnet_` key at https://foundrynet.io/signup?utm_source=github&utm_med
 
 ## Files
 
-- `mcp_server.py` — the server (36 tools + `/health` + `/.well-known/mcp` routes)
+- `mcp_server.py` — the server (43 tools + `/health` + `/.well-known/mcp` routes)
 - `gating.py` — per-client tier gating (Free vs Pro tool/quota enforcement)
 - `server.json` — MCP registry metadata (name, description, keywords, remote endpoint)
 - `smithery.yaml` — Smithery listing metadata

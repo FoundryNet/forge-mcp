@@ -49,4 +49,13 @@ ARGS: dict[str, dict] = {
     "restore_automation": {"trigger_id": "t-1"},
     "shift_report": {},
     "verify_record": {"payload": {"action": "test", "result": "ok"}},
+    # 3.6.0
+    "chain_verify": {"machine_id": "m-1"},
+    "proof_lookup": {"nte_hash": "ab" * 32},
+    "canonical_fields": {},
+    "machine_list": {},
+    "machine_records": {"machine_id": "m-1"},
+    "webhook_register": {"url": "https://x.invalid/hook", "events": ["alert"]},
+    "attest_readings": {"machine_id": "m-1",
+                        "readings": [{"field": "spindle_speed_rpm", "value": 1200}]},
 }
