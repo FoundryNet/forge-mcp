@@ -66,19 +66,15 @@ DECLARED_NARROWER = {
     # LANE_REQUESTS R-12.
     ("verify_record", "POST", "/v1/verify_record"),
     ("verify_record", "POST", "/v1/settle"),
-    # 3.6.0 proof/record surface. None carries a meter on REST, and
-    # attest/readings rides normalize_call, which a sandbox key may call. They
-    # are Pro-only on MCP because the free tier is asserted NAME-FOR-NAME equal
-    # to forge-prod's `_FREE_TOOL_NAMES` echo below: promoting any of them is a
-    # tier decision that must land in forge-prod's echo in the same change, so
-    # it is the owner's call, not this PR's. MCP narrower is the safe side.
-    ("chain_verify", "POST", "/v1/machines/{}/chain/verify"),
-    ("proof_lookup", "GET", "/v1/proofs/{}"),
-    ("canonical_fields", "GET", "/v1/canonical-fields"),
-    ("machine_list", "GET", "/v1/machines"),
-    ("machine_records", "GET", "/v1/machines/{}/records"),
-    ("webhook_register", "POST", "/v1/webhooks"),
-    ("attest_readings", "POST", "/v1/attest/readings"),
+    # 3.6.0 writes, Pro-only on MCP (owner decision 2026-12-16: "billed/write").
+    # POST /v1/webhooks carries no REST meter; attest/readings rides
+    # normalize_call, which a sandbox key may call.
+    ("forge_register_webhook", "POST", "/v1/webhooks"),
+    ("forge_attest_readings", "POST", "/v1/attest/readings"),
+    # Owner decision 2026-12-16: detect_anomalies is BILLED. forge-prod has no
+    # meter or price for POST /v1/anomaly yet, so REST still serves it free;
+    # this closes when forge-prod prices it.
+    ("detect_anomalies", "POST", "/v1/anomaly"),
 }
 
 # Tools TOOL_COSTS prices that forge-prod's TOOL_COSTS does not list yet. Pinned
@@ -87,8 +83,8 @@ DECLARED_NARROWER = {
 # purpose. All 3.6.0; forge-prod's ledger (`_endpoint_to_tool`) does not name
 # them either, and logs attest/readings as normalize_telemetry.
 MCP_ONLY_PRICED = {
-    "chain_verify", "proof_lookup", "canonical_fields", "machine_list",
-    "machine_records", "webhook_register", "attest_readings",
+    "forge_verify_chain", "forge_get_proof", "forge_list_fields", "forge_list_machines",
+    "forge_get_records", "forge_register_webhook", "forge_attest_readings",
 }
 
 
@@ -162,8 +158,8 @@ def test_free_tier_parity_rest_vs_mcp():
 def test_the_free_tool_sets_are_identical_name_for_name():
     """The strongest form of the claim, and the one it is safe to publish:
     MCP's free tier and forge-prod's cardless-sandbox tier are the SAME set of
-    names. `detect_anomalies` was the only difference (free on REST, Pro-only on
-    MCP) and is now aligned."""
+    names (the echo; the REST GATE still serves detect_anomalies free, pinned
+    in DECLARED_NARROWER and below)."""
     mcp_free = set(gating.FREE_TOOLS)
     rest_free = set(PROD.sandbox_free_tool_names)
     assert mcp_free == rest_free, (
@@ -171,7 +167,8 @@ def test_the_free_tool_sets_are_identical_name_for_name():
         f"  only on MCP : {sorted(mcp_free - rest_free)}\n"
         f"  only on REST: {sorted(rest_free - mcp_free)}")
     # 20 -> 24 with set_alert / list_alerts / delete_alert / alert_history (2026-11-02)
-    assert len(mcp_free) == 24, f"the free tier is {len(mcp_free)} tools, not 24"
+    # 24 -> 28 (2026-12-16): + the five forge_* proof/record reads, - detect_anomalies
+    assert len(mcp_free) == 28, f"the free tier is {len(mcp_free)} tools, not 28"
 
 
 @needs_prod
@@ -195,13 +192,9 @@ def test_prods_own_echo_list_matches_its_own_gate():
         ("verify_record", "echo:paid", "gate:free"),
         ("machine_intelligence", "echo:paid", "gate:free"),
         # 3.6.0 — see DECLARED_NARROWER for why these are Pro-only on MCP.
-        ("chain_verify", "echo:paid", "gate:free"),
-        ("proof_lookup", "echo:paid", "gate:free"),
-        ("canonical_fields", "echo:paid", "gate:free"),
-        ("machine_list", "echo:paid", "gate:free"),
-        ("machine_records", "echo:paid", "gate:free"),
-        ("webhook_register", "echo:paid", "gate:free"),
-        ("attest_readings", "echo:paid", "gate:free"),
+        ("forge_register_webhook", "echo:paid", "gate:free"),
+        ("detect_anomalies", "echo:paid", "gate:free"),
+        ("forge_attest_readings", "echo:paid", "gate:free"),
     }
     assert disagree == expected, (
         f"forge-prod's free-tool echo vs its own meter gate changed.\n"

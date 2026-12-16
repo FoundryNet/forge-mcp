@@ -130,9 +130,9 @@ Identity & data: `identify_machine`, `normalize_telemetry`, `query_machine_histo
 `shift_report`, `diagnose_machine`, `health_index`. Guardrails: `check_guardrail`,
 `list_guardrails`. Agents on your kernel: `get_agent_card`,
 `list_agents`. Alerts: `set_alert`, `list_alerts`, `delete_alert`, `alert_history`.
-Work records: `verify_record`. Records & proofs: `machine_list`, `machine_records`
-(needs forge-prod #386), `chain_verify`, `proof_lookup`, `canonical_fields`,
-`attest_readings` ($0.25 / 1,000 readings). Push: `webhook_register`. Demo:
+Work records: `verify_record`. Records & proofs: `forge_list_machines`, `forge_get_records`
+(needs forge-prod #386), `forge_verify_chain`, `forge_get_proof`, `forge_list_fields`,
+`forge_attest_readings` ($0.25 / 1,000 readings). Push: `forge_register_webhook`. Demo:
 `fire_sandbox` (the full watch → fire → settle loop, no card).
 
 Every tool declares its side effects in `tools/list`: the MCP-standard

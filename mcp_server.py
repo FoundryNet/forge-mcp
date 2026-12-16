@@ -584,7 +584,7 @@ async def query_machine_history(
 
 # ── Tool 4: create_automation ────────────────────────────────────────────────
 
-@mcp.tool(**_effects(True))
+@mcp.tool(**_effects(False))
 async def create_automation(
     mint_id: str,
     instruction: str,
@@ -1281,7 +1281,7 @@ async def fleet_health(machines: list[dict]) -> dict:
 
 # ── Tool 20: detect_anomalies ────────────────────────────────────────────────
 
-@mcp.tool(**_effects(True))
+@mcp.tool(**_effects(False))
 async def detect_anomalies(
     values: list[float],
     canonical_field: Optional[str] = None,
@@ -1303,8 +1303,8 @@ async def detect_anomalies(
 
     USE WHEN: real-time monitoring or a spot check — "is this reading abnormal",
     "any outliers in the last hour", "flag spikes in vibration". For 'where is it
-    headed' use predict; for 'will it cross X' use predict_breach. No metered
-    charge (no ML inference, no meter); callable on the free tier.
+    headed' use predict; for 'will it cross X' use predict_breach. Pro tier:
+    a billed analysis tool (no per-call price is published for it yet).
     """
     body: dict = {"values": values, "sensitivity": sensitivity}
     if canonical_field is not None:
@@ -1624,10 +1624,10 @@ async def alert_history(machine_id: str | None = None, severity: str | None = No
 
 # ── Tools 37-43: machine records, proofs, schema, webhooks, attestation ─────
 # The agent-facing half of the proof surface forge-prod already serves over
-# REST. Five read, two write. machine_records needs forge-prod #386.
+# REST. Five read, two write. forge_get_records needs forge-prod #386.
 
 @mcp.tool(**_effects(True))
-async def chain_verify(
+async def forge_verify_chain(
     machine_id: str,
     from_depth: Optional[int] = None,
     to_depth: Optional[int] = None,
@@ -1672,7 +1672,7 @@ async def chain_verify(
 
 
 @mcp.tool(**_effects(True))
-async def proof_lookup(nte_hash: str) -> dict:
+async def forge_get_proof(nte_hash: str) -> dict:
     """Fetch and re-verify one of YOUR stored proof records by its nte_hash.
 
     Returns the full stored proof record, with a verdict recomputed from the
@@ -1685,15 +1685,15 @@ async def proof_lookup(nte_hash: str) -> dict:
 
     Read-only and free.
 
-    USE WHEN: you have an `nte_hash` (from attest_readings, from a
-    machine_records row, from a record a user pasted) and need the record
+    USE WHEN: you have an `nte_hash` (from forge_attest_readings, from a
+    forge_get_records row, from a record a user pasted) and need the record
     behind it, or proof it verifies.
     """
     return await _call_forge("GET", f"/v1/proofs/{_seg('nte_hash', nte_hash)}")
 
 
 @mcp.tool(**_effects(True))
-async def canonical_fields(vertical: Optional[str] = None,
+async def forge_list_fields(vertical: Optional[str] = None,
                           prefix: Optional[str] = None) -> dict:
     """List the canonical fields Forge knows: per field its vertical/namespace,
     unit, physical quantity, declared type and physics bounds.
@@ -1703,13 +1703,13 @@ async def canonical_fields(vertical: Optional[str] = None,
       prefix    only fields whose name starts with this (e.g. "spindle")
 
     Returns {count, registry_version, fields: {name: {...}}}. These names are
-    exactly what attest_readings accepts as `field`, and what set_alert and
+    exactly what forge_attest_readings accepts as `field`, and what set_alert and
     check_guardrail validate against.
 
     Read-only and free.
 
     USE WHEN: you need the exact canonical field name and unit before calling
-    attest_readings or set_alert, or want to see what a vertical covers. For
+    forge_attest_readings or set_alert, or want to see what a vertical covers. For
     which OEMs route to which vertical, use get_coverage.
     """
     params: dict = {}
@@ -1719,7 +1719,7 @@ async def canonical_fields(vertical: Optional[str] = None,
 
 
 @mcp.tool(**_effects(True))
-async def machine_list(limit: int = 50, site: Optional[str] = None) -> dict:
+async def forge_list_machines(limit: int = 50, site: Optional[str] = None) -> dict:
     """List the machines registered on YOUR account, newest first.
 
     Args:
@@ -1741,7 +1741,7 @@ async def machine_list(limit: int = 50, site: Optional[str] = None) -> dict:
 
 
 @mcp.tool(**_effects(True))
-async def machine_records(
+async def forge_get_records(
     machine_id: str,
     from_dt: Optional[str] = None,
     to_dt: Optional[str] = None,
@@ -1764,7 +1764,7 @@ async def machine_records(
     Returns {machine_id, from, to, limit, count, records, next_cursor,
     proof_references}. Each record: id, created_at, observed_at, ingested_at,
     canonical_data, nte_hash, proof. `nte_hash` is the signed record the row
-    came from (resolve it with proof_lookup); it is null on rows that came from
+    came from (resolve it with forge_get_proof); it is null on rows that came from
     normalize_telemetry. `proof_references: false` means forge-prod is serving
     rows without their proof reference at all (its migration is not applied).
 
@@ -1796,7 +1796,7 @@ WEBHOOK_EVENTS = ("alert", "reading", "approval", "shift_report",
 
 
 @mcp.tool(**_effects(False))
-async def webhook_register(url: str, events: list[str],
+async def forge_register_webhook(url: str, events: list[str],
                            secret: Optional[str] = None) -> dict:
     """Register a webhook: Forge POSTs each matching event to `url`, signed
     `X-Forge-Signature: sha256=<HMAC-SHA256 of the raw body>`.
@@ -1811,7 +1811,7 @@ async def webhook_register(url: str, events: list[str],
     WHAT ACTUALLY FIRES, stated plainly:
       - `reading` and `shift_report` are accepted but are currently NEVER
         emitted by forge-prod. A webhook subscribed only to them stays silent.
-      - Readings attested with attest_readings emit NO webhook event of any
+      - Readings attested with forge_attest_readings emit NO webhook event of any
         kind; `normalize` fires for normalize_telemetry only.
     An unknown event name is refused here, before anything is registered.
 
@@ -1837,7 +1837,7 @@ async def webhook_register(url: str, events: list[str],
 
 
 @mcp.tool(**_effects(False))
-async def attest_readings(
+async def forge_attest_readings(
     machine_id: str,
     readings: list[dict],
     observed_at: Optional[str] = None,
@@ -1852,7 +1852,7 @@ async def attest_readings(
     Args:
       machine_id       mint_id or internal_id of a machine on your account
       readings         list of {field, value, unit?}. `field` must be a
-                       registered canonical field name (see canonical_fields);
+                       registered canonical field name (see forge_list_fields);
                        `value` is ONE number, string, boolean or null; `unit`
                        declares the value's unit so Forge converts it
       observed_at      ISO-8601 time the readings were taken
@@ -2197,7 +2197,7 @@ async def server_card(request: Request) -> JSONResponse:
                 {"name": "fleet_health",
                  "description": "PREMIUM: fleet health dashboard — a critical/elevated/moderate/healthy risk distribution, per-field risk rollups, and a maintenance queue with a plain-English recommendation. $7.50 per assessment."},
                 {"name": "detect_anomalies",
-                 "description": "No metered charge: statistical anomaly detection (z-score + IQR + trend/acceleration) with no ML inference — fast, real-time monitoring on series as short as 4 points."},
+                 "description": "Pro tier: statistical anomaly detection (z-score + IQR + trend/acceleration) with no ML inference — fast, real-time monitoring on series as short as 4 points."},
                 {"name": "machine_intelligence",
                  "description": "PREMIUM: the full stack in one call — normalize field names, detect anomalies, forecast, predict breaches, score health (A–F grade), and build a maintenance queue, all with tamper-evident provenance. Pro tier; no metered charge today."},
                 {"name": "prediction_accuracy",
@@ -2226,19 +2226,19 @@ async def server_card(request: Request) -> JSONResponse:
                  "description": "Return the identity card of an agent connected to this kernel: usage-derived trust score, query/action counts, and verified work summary. Meta/credentials tool, scoped to this kernel instance and included in your subscription."},
                 {"name": "list_agents",
                  "description": "List other agents connected to this kernel instance, filtered by capability, minimum trust score, and machine access. For coordination and work delegation between agents on this kernel; included in your subscription."},
-                {"name": "chain_verify",
+                {"name": "forge_verify_chain",
                  "description": "Re-verify a machine's stored record chain from its enrollment forward (hash, signature and link per row), optionally checking a record you hold. Returns chain_intact and, if broken, where. Read-only."},
-                {"name": "proof_lookup",
+                {"name": "forge_get_proof",
                  "description": "Fetch and re-verify one of your stored proof records by its nte_hash, from the stored bytes. Read-only."},
-                {"name": "canonical_fields",
+                {"name": "forge_list_fields",
                  "description": "List canonical fields with unit, physical quantity, type and physics bounds, filterable by vertical or name prefix. Read-only."},
-                {"name": "machine_list",
+                {"name": "forge_list_machines",
                  "description": "List the machines registered on your account, newest first. Read-only."},
-                {"name": "machine_records",
+                {"name": "forge_get_records",
                  "description": "Page through a machine's history rows with the proof reference (nte_hash) behind each, cursor-paginated. Read-only."},
-                {"name": "webhook_register",
+                {"name": "forge_register_webhook",
                  "description": "Register an HMAC-signed webhook for Forge events (alert, approval, normalize, predict_breach, guardrail_triggered)."},
-                {"name": "attest_readings",
+                {"name": "forge_attest_readings",
                  "description": "Attest readings for known canonical fields into one signed, chained record, each value unit-converted and bounds-checked. $0.25 per 1,000 readings."},
             ]],
             "categories": [

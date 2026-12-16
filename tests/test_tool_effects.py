@@ -39,17 +39,15 @@ EXPECTED = {
     "list_agents":           (True, None, None),
     "list_alerts":           (True, None, None),
     "alert_history":         (True, None, None),
-    # Classified read-only after checking forge-prod (the brief had them as
-    # writes): /v1/triggers/natural "does not write to forge_triggers" and
-    # carries no meter; /v1/anomaly carries no meter, is priced 0.00 and
-    # persists nothing.
-    "create_automation":     (True, None, None),
-    "detect_anomalies":      (True, None, None),
-    "chain_verify":          (True, None, None),
-    "proof_lookup":          (True, None, None),
-    "canonical_fields":      (True, None, None),
-    "machine_list":          (True, None, None),
-    "machine_records":       (True, None, None),
+    # Owner decision 2026-12-16: create_automation is a WRITE (it sets up a
+    # trigger that fires) and detect_anomalies is BILLED (it runs analysis).
+    "create_automation":     (False, False, False),
+    "detect_anomalies":      (False, False, False),
+    "forge_verify_chain":          (True, None, None),
+    "forge_get_proof":          (True, None, None),
+    "forge_list_fields":      (True, None, None),
+    "forge_list_machines":          (True, None, None),
+    "forge_get_records":       (True, None, None),
     # ── writes ───────────────────────────────────────────────────────────────
     "identify_machine":      (False, False, True),   # provisions; same triple -> same id
     "normalize_telemetry":   (False, False, False),  # signs, chains, bills
@@ -62,8 +60,8 @@ EXPECTED = {
     "correct_mapping":       (False, False, False),
     "set_alert":             (False, False, False),
     "delete_alert":          (False, True, True),
-    "webhook_register":      (False, False, False),
-    "attest_readings":       (False, False, False),  # billed $0.25 / 1k readings
+    "forge_register_webhook":      (False, False, False),
+    "forge_attest_readings":       (False, False, False),  # billed $0.25 / 1k readings
     # ── billed (and some persist) ────────────────────────────────────────────
     "predict":               (False, False, False),
     "predict_breach":        (False, False, False),  # + prediction_history row
@@ -121,7 +119,7 @@ async def test_every_write_states_destructive_and_idempotent_explicitly(listed):
 
 async def test_counts():
     ro = sum(1 for v in EXPECTED.values() if v[0])
-    assert (ro, len(EXPECTED) - ro) == (22, 21), (ro, len(EXPECTED) - ro)
+    assert (ro, len(EXPECTED) - ro) == (20, 23), (ro, len(EXPECTED) - ro)
 
 
 async def test_no_billed_tool_is_declared_read_only():

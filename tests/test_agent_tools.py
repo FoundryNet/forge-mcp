@@ -33,12 +33,12 @@ async def _call(name, args):
         return await s.call(name, args)
 
 
-# ── chain_verify ─────────────────────────────────────────────────────────────
+# ── forge_verify_chain ─────────────────────────────────────────────────────────────
 
 async def test_chain_verify_intact(upstream):
     _respond(upstream, {"machine_id": "MINT-1", "chain_intact": True,
                         "rows_verified": 5, "from_depth": 0, "to_depth": 4})
-    out = await _call("chain_verify", {"machine_id": "MINT-1"})
+    out = await _call("forge_verify_chain", {"machine_id": "MINT-1"})
     assert out["ok"], out["error"]
     assert out["payload"]["chain_intact"] is True
     req = upstream.last
@@ -52,7 +52,7 @@ async def test_chain_verify_broken_returns_where(upstream):
     _respond(upstream, {"machine_id": "MINT-1", "chain_intact": False,
                         "first_break_depth": 3, "breaks": breaks})
     record = {"machine_id": "MINT-1", "nte_hash": NTE}
-    out = await _call("chain_verify", {"machine_id": "MINT-1", "from_depth": 1,
+    out = await _call("forge_verify_chain", {"machine_id": "MINT-1", "from_depth": 1,
                                        "to_depth": 7, "record": record})
     assert out["ok"], out["error"]
     assert out["payload"]["chain_intact"] is False
@@ -72,7 +72,7 @@ async def test_chain_verify_is_retried_after_a_lost_response(upstream):
         return httpx.Response(200, json={"chain_intact": True})
 
     upstream.responder = responder
-    out = await _call("chain_verify", {"machine_id": "MINT-1"})
+    out = await _call("forge_verify_chain", {"machine_id": "MINT-1"})
     assert out["ok"], out["error"]
     assert len(upstream.forge_requests) == 2
 
@@ -89,7 +89,7 @@ def test_chain_verify_retry_shape_is_anchored():
     assert M._may_retry("DELETE", exc, "/v1/machines/MINT-1/chain/verify") is False
 
 
-# ── proof_lookup ─────────────────────────────────────────────────────────────
+# ── forge_get_proof ─────────────────────────────────────────────────────────────
 
 async def test_proof_lookup_returns_the_full_record(upstream):
     proof = {"nte_hash": NTE, "schema": "forge.attest/1", "machine_id": "MINT-1",
@@ -98,7 +98,7 @@ async def test_proof_lookup_returns_the_full_record(upstream):
              "canonical": {"readings": [{"field": "spindle_speed_rpm", "value": 1200}]},
              "verified": True, "stored_bytes_match": True}
     _respond(upstream, proof)
-    out = await _call("proof_lookup", {"nte_hash": NTE})
+    out = await _call("forge_get_proof", {"nte_hash": NTE})
     assert out["ok"], out["error"]
     assert out["payload"] == proof, "the record must come back whole, not reshaped"
     assert upstream.last.method == "GET"
@@ -107,17 +107,17 @@ async def test_proof_lookup_returns_the_full_record(upstream):
 
 async def test_proof_lookup_not_found_is_an_error_result(upstream):
     _respond(upstream, {"detail": {"error": "proof_not_found"}}, status=404)
-    out = await _call("proof_lookup", {"nte_hash": NTE})
+    out = await _call("forge_get_proof", {"nte_hash": NTE})
     assert not out["ok"]
     assert out["error"]["error"] == "forge_404"
 
 
-# ── canonical_fields / machine_list ──────────────────────────────────────────
+# ── forge_list_fields / forge_list_machines ──────────────────────────────────────────
 
 async def test_canonical_fields_passes_filters_as_query(upstream):
     _respond(upstream, {"count": 1, "registry_version": "x",
                         "fields": {"spindle_speed_rpm": {"unit": "rpm"}}})
-    out = await _call("canonical_fields", {"vertical": "cnc", "prefix": "spindle"})
+    out = await _call("forge_list_fields", {"vertical": "cnc", "prefix": "spindle"})
     assert out["ok"], out["error"]
     assert out["payload"]["count"] == 1
     assert upstream.last.method == "GET"
@@ -126,14 +126,14 @@ async def test_canonical_fields_passes_filters_as_query(upstream):
 
 
 async def test_canonical_fields_unfiltered_sends_no_query(upstream):
-    out = await _call("canonical_fields", {})
+    out = await _call("forge_list_fields", {})
     assert out["ok"], out["error"]
     assert upstream.last.url.query == b""
 
 
 async def test_machine_list(upstream):
     _respond(upstream, {"machines": [{"mint_id": "MINT-1"}], "count": 1, "limit": 50})
-    out = await _call("machine_list", {})
+    out = await _call("forge_list_machines", {})
     assert out["ok"], out["error"]
     assert out["payload"]["machines"] == [{"mint_id": "MINT-1"}]
     assert upstream.last.method == "GET"
@@ -141,7 +141,7 @@ async def test_machine_list(upstream):
     assert _query(upstream.last) == {"limit": "50"}
 
 
-# ── machine_records ──────────────────────────────────────────────────────────
+# ── forge_get_records ──────────────────────────────────────────────────────────
 
 def _rec(i, nte):
     return {"id": f"r{i}", "created_at": f"2026-12-16T00:00:0{i}Z",
@@ -169,7 +169,7 @@ async def test_machine_records_pages_through_with_proof_references(upstream):
                     "from_dt": "2026-12-01T00:00:00Z", "to_dt": "2026-12-17T00:00:00Z"}
             if cursor:
                 args["cursor"] = cursor
-            out = await s.call("machine_records", args)
+            out = await s.call("forge_get_records", args)
             assert out["ok"], out["error"]
             pages += 1
             seen += out["payload"]["records"]
@@ -196,13 +196,13 @@ async def test_machine_records_pages_through_with_proof_references(upstream):
 
 @pytest.mark.parametrize("bad", [0, 1001, -1])
 async def test_machine_records_refuses_a_limit_out_of_range(upstream, bad):
-    out = await _call("machine_records", {"machine_id": "MINT-1", "limit": bad})
+    out = await _call("forge_get_records", {"machine_id": "MINT-1", "limit": bad})
     assert not out["ok"]
     assert out["error"]["error"] == "invalid_argument" and out["error"]["field"] == "limit"
     assert upstream.forge_requests == []
 
 
-# ── webhook_register ─────────────────────────────────────────────────────────
+# ── forge_register_webhook ─────────────────────────────────────────────────────────
 
 async def test_webhook_register_sends_url_events_secret(upstream):
     _respond(upstream, {"id": "w1", "url": "https://x.invalid/hook",
@@ -210,7 +210,7 @@ async def test_webhook_register_sends_url_events_secret(upstream):
                         "secret_generated": False, "active": True})
     args = {"url": "https://x.invalid/hook", "events": ["alert", "normalize"],
             "secret": "s" * 20}
-    out = await _call("webhook_register", args)
+    out = await _call("forge_register_webhook", args)
     assert out["ok"], out["error"]
     assert out["payload"]["id"] == "w1"
     assert upstream.last.method == "POST"
@@ -219,7 +219,7 @@ async def test_webhook_register_sends_url_events_secret(upstream):
 
 
 async def test_webhook_register_omits_an_unset_secret(upstream):
-    out = await _call("webhook_register", {"url": "https://x.invalid/h", "events": ["alert"]})
+    out = await _call("forge_register_webhook", {"url": "https://x.invalid/h", "events": ["alert"]})
     assert out["ok"], out["error"]
     assert upstream.bodies[-1] == {"url": "https://x.invalid/h", "events": ["alert"]}
 
@@ -227,7 +227,7 @@ async def test_webhook_register_omits_an_unset_secret(upstream):
 @pytest.mark.parametrize("events", [[], ["alerts"], ["alert", "bogus"]])
 async def test_webhook_register_refuses_unknown_events_before_upstream(upstream, events):
     """forge-prod silently DROPS an unknown name when another is valid."""
-    out = await _call("webhook_register", {"url": "https://x.invalid/h", "events": events})
+    out = await _call("forge_register_webhook", {"url": "https://x.invalid/h", "events": events})
     assert not out["ok"]
     assert out["error"]["error"] == "invalid_argument" and out["error"]["field"] == "events"
     assert upstream.forge_requests == []
@@ -238,12 +238,12 @@ def test_webhook_events_mirror_forge_prod_and_description_is_honest():
 
     assert set(M.WEBHOOK_EVENTS) == {"alert", "reading", "approval", "shift_report",
                                      "normalize", "predict_breach", "guardrail_triggered"}
-    doc = " ".join((M.webhook_register.__doc__ or "").split())
+    doc = " ".join((M.forge_register_webhook.__doc__ or "").split())
     assert "`reading` and `shift_report` are accepted but are currently NEVER emitted" in doc
-    assert "Readings attested with attest_readings emit NO webhook event" in doc
+    assert "Readings attested with forge_attest_readings emit NO webhook event" in doc
 
 
-# ── attest_readings ──────────────────────────────────────────────────────────
+# ── forge_attest_readings ──────────────────────────────────────────────────────────
 
 async def test_attest_readings_sends_the_body_and_returns_the_record(upstream):
     filed = {"nte_hash": NTE, "all_valid": True,
@@ -254,7 +254,7 @@ async def test_attest_readings_sends_the_body_and_returns_the_record(upstream):
                          {"field": "sensor_readings.coolant_temp", "value": 95, "unit": "degF"}],
             "observed_at": "2026-12-16T00:00:00Z", "oem": "haas",
             "idempotency_key": "batch-7", "locale": "de_DE"}
-    out = await _call("attest_readings", args)
+    out = await _call("forge_attest_readings", args)
     assert out["ok"], out["error"]
     assert out["payload"] == filed
     assert upstream.last.method == "POST"
@@ -264,7 +264,7 @@ async def test_attest_readings_sends_the_body_and_returns_the_record(upstream):
 
 async def test_attest_readings_omits_unset_optionals(upstream):
     args = {"machine_id": "MINT-1", "readings": [{"field": "spindle_speed_rpm", "value": 1}]}
-    out = await _call("attest_readings", args)
+    out = await _call("forge_attest_readings", args)
     assert out["ok"], out["error"]
     assert upstream.bodies[-1] == args
 
@@ -272,7 +272,7 @@ async def test_attest_readings_omits_unset_optionals(upstream):
 @pytest.mark.parametrize("readings", [[], [{"value": 1}], [{"field": "", "value": 1}],
                                       [{"field": "spindle_speed_rpm"}]])
 async def test_attest_readings_refuses_malformed_readings_before_upstream(upstream, readings):
-    out = await _call("attest_readings", {"machine_id": "MINT-1", "readings": readings})
+    out = await _call("forge_attest_readings", {"machine_id": "MINT-1", "readings": readings})
     assert not out["ok"]
     assert out["error"]["error"] == "invalid_argument"
     assert upstream.forge_requests == []
@@ -281,7 +281,7 @@ async def test_attest_readings_refuses_malformed_readings_before_upstream(upstre
 async def test_attest_readings_is_not_retried_after_a_lost_response(upstream):
     """Billed and filed: a lost response is not proof nothing was filed."""
     upstream.responder = lambda req: (_ for _ in ()).throw(httpx.ReadTimeout("x", request=req))
-    out = await _call("attest_readings", {"machine_id": "MINT-1",
+    out = await _call("forge_attest_readings", {"machine_id": "MINT-1",
                                           "readings": [{"field": "spindle_speed_rpm", "value": 1}]})
     assert not out["ok"]
     assert len(upstream.forge_requests) == 1
@@ -291,11 +291,33 @@ async def test_attest_readings_is_not_retried_after_a_lost_response(upstream):
 def test_attest_readings_is_priced_per_reading():
     import gating
 
-    assert gating.TOOL_COSTS["attest_readings"] == pytest.approx(0.25 / 1000)
+    assert gating.TOOL_COSTS["forge_attest_readings"] == pytest.approx(0.25 / 1000)
 
 
 def test_machine_records_description_names_the_dependency():
     import mcp_server as M
 
-    assert "REQUIRES forge-prod PR #386" in (M.machine_records.__doc__ or "")
+    assert "REQUIRES forge-prod PR #386" in (M.forge_get_records.__doc__ or "")
     json.dumps(M.WEBHOOK_EVENTS)  # plain data, serializable into error payloads
+
+
+# ── tiers (owner decision 2026-12-16) ────────────────────────────────────────
+
+def test_the_five_reads_are_free_and_the_writes_are_not():
+    import gating
+    reads = {"forge_verify_chain", "forge_get_proof", "forge_list_fields",
+             "forge_list_machines", "forge_get_records"}
+    writes = {"forge_attest_readings", "forge_register_webhook"}
+    assert reads <= gating.FREE_TOOLS
+    assert not (writes & gating.FREE_TOOLS) and writes <= gating.ALL_TOOLS
+    # billed: off the free tier
+    assert "detect_anomalies" not in gating.FREE_TOOLS
+    assert "detect_anomalies" in gating.ALL_TOOLS
+
+
+def test_no_tool_keeps_a_pre_rename_name():
+    import gating
+    old = {"chain_verify", "proof_lookup", "canonical_fields", "machine_list",
+           "machine_records", "webhook_register", "attest_readings"}
+    assert not (old & gating.ALL_TOOLS)
+    assert not (old & set(gating.TOOL_COSTS))

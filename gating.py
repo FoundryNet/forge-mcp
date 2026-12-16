@@ -96,11 +96,13 @@ FREE_TOOLS: frozenset[str] = frozenset({
     "list_alerts",
     "delete_alert",
     "alert_history",
-    "detect_anomalies",        # statistical anomaly detection — no ML inference, and
-    #   forge-prod carries NO meter on POST /v1/anomaly and prices it 0.00, so it was
-    #   free over REST and Pro-only over MCP: the free tier meant two different things
-    #   depending on which door you knocked on. Measured in
-    #   tests/test_rest_mcp_parity.py (n = 36 tool/endpoint pairs).
+    # The 3.6.0 proof/record reads (owner decision 2026-12-16): free, read-only,
+    # no side effects. Echoed in forge-prod `_FREE_TOOL_NAMES` in the same change.
+    "forge_verify_chain",      # POST /v1/machines/{id}/chain/verify — re-verification, writes nothing
+    "forge_get_proof",         # GET /v1/proofs/{nte_hash}
+    "forge_list_fields",       # GET /v1/canonical-fields
+    "forge_list_machines",     # GET /v1/machines
+    "forge_get_records",       # GET /v1/machines/{id}/records (forge-prod #386)
 })
 # Prices in these comments are the metered truth from forge-prod TOOL_COSTS,
 # which is pinned by tests/test_rest_mcp_parity.py — not a second quote to drift.
@@ -121,22 +123,17 @@ ALL_TOOLS: frozenset[str] = FREE_TOOLS | frozenset({
     "diagnose_machine",        # LLM root-cause analysis (Pro — $3.00/action, diagnose_event)
     "fleet_health",            # fleet health dashboard (Pro — $7.50/action, fleet_health_event)
     "predict_batch",           # fleet-scale batch prediction (Pro — $3.00/call, predict_event)
+    # detect_anomalies: owner decision 2026-12-16 classes it BILLED, so it is
+    # Pro-only on MCP. forge-prod has no meter and no price for POST /v1/anomaly
+    # yet, so it is still free over REST: declared in the parity test's
+    # DECLARED_NARROWER until a price lands in forge-prod.
+    "detect_anomalies",
     "machine_intelligence",    # full-stack machine analysis — chains TimesFM inference, so
     #   Pro-only here; forge-prod gates it with _require_perm(PERM_PREDICT) + the
     #   prediction rate limiter rather than with a meter, and prices it 0.00.
-    # Proof / record surface (3.6.0). Pro-only on MCP FOR NOW, although none of
-    # the five reads carries a forge-prod meter: the free tier is asserted
-    # name-for-name equal to forge-prod's `_FREE_TOOL_NAMES` echo
-    # (tests/test_rest_mcp_parity.py), so promoting them is a tier decision
-    # that has to land in both repos at once, not here alone. Declared, with
-    # that reason, in DECLARED_NARROWER there.
-    "chain_verify",            # POST /v1/machines/{id}/chain/verify — read-only re-verification, free
-    "proof_lookup",            # GET /v1/proofs/{nte_hash} — read-only, free
-    "canonical_fields",        # GET /v1/canonical-fields — read-only, free
-    "machine_list",            # GET /v1/machines — read-only, free
-    "machine_records",         # GET /v1/machines/{id}/records — read-only, free (forge-prod #386)
-    "webhook_register",        # POST /v1/webhooks — write, free
-    "attest_readings",         # POST /v1/attest/readings — write, $0.25 / 1,000 readings
+    # 3.6.0 writes: Pro-only (owner decision 2026-12-16, "billed/write").
+    "forge_register_webhook",  # POST /v1/webhooks — write (no REST meter)
+    "forge_attest_readings",   # POST /v1/attest/readings — write, $0.25 / 1,000 readings
     #   (attest_reading_event). forge-prod's gate maps this path to normalize_call,
     #   which a sandbox key may call; MCP keeping it Pro-only is the conservative side.
 })
@@ -750,7 +747,7 @@ def _err_payment_required(tool_name: str, entitlement: str = "metered_unpaid") -
 # ladder ($0.30 / $0.20 / $0.06 per 1k, breaks at 100M / 500M); its value is
 # the tier-1 unit rate. Attest readings ($0.25/1k), trigger fires ($0.50 each)
 # and batch settlements ($7.50 each) have no MCP tool, so no entry here.
-# (Attest readings gained one in 3.6.0: attest_readings, below.)
+# (Attest readings gained one in 3.6.0: forge_attest_readings, below.)
 TOOL_COSTS: dict[str, float] = {
     # ── Paid (must match the rate card to the cent) ──────────────────────────
     "normalize_telemetry": 0.0003,
@@ -799,15 +796,15 @@ TOOL_COSTS: dict[str, float] = {
     # `normalize_telemetry` (its gate meter is normalize_call) although it
     # BILLS on attest_reading_event. Listed in
     # test_rest_mcp_parity.MCP_ONLY_PRICED until forge-prod adds them.
-    "chain_verify": 0.00,
-    "proof_lookup": 0.00,
-    "canonical_fields": 0.00,
-    "machine_list": 0.00,
-    "machine_records": 0.00,
-    "webhook_register": 0.00,
+    "forge_verify_chain": 0.00,
+    "forge_get_proof": 0.00,
+    "forge_list_fields": 0.00,
+    "forge_list_machines": 0.00,
+    "forge_get_records": 0.00,
+    "forge_register_webhook": 0.00,
     # Per READING, like normalize's per-NTE unit rate: $0.25 / 1,000 readings,
     # billing.METER_UNIT_CENTS[attest_reading_event] = 25.
-    "attest_readings": 0.00025,
+    "forge_attest_readings": 0.00025,
 }
 
 
