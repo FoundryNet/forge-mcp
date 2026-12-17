@@ -31,6 +31,7 @@ TOOLS = {
     "forge_verify_chain":          ("machine_id", {}, "/v1/machines/{}/chain/verify"),
     "forge_get_proof":          ("nte_hash", {}, "/v1/proofs/{}"),
     "forge_get_records":       ("machine_id", {}, "/v1/machines/{}/records"),
+    "forge_get_agent_usage":   ("agent_id", {}, "/v1/agents/{}/usage"),
     "correct_mapping":       ("mapping_id", {"source_field": "SpindleSpeed",
                                              "confirmed_canonical": "spindle_speed_rpm",
                                              "original_canonical": "spindle_speed"},

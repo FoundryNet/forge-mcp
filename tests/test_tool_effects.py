@@ -48,6 +48,8 @@ EXPECTED = {
     "forge_list_fields":      (True, None, None),
     "forge_list_machines":          (True, None, None),
     "forge_get_records":       (True, None, None),
+    "forge_get_agent_usage":   (True, None, None),
+    "forge_list_agent_usage":  (True, None, None),
     # ── writes ───────────────────────────────────────────────────────────────
     "identify_machine":      (False, False, True),   # provisions; same triple -> same id
     "normalize_telemetry":   (False, False, False),  # signs, chains, bills
@@ -82,14 +84,14 @@ async def listed():
 
 
 async def test_the_classification_covers_exactly_the_registered_tools(listed):
-    assert len(listed) == 43, len(listed)
+    assert len(listed) == 45, len(listed)
     assert set(listed) == set(EXPECTED), (
         f"unclassified: {sorted(set(listed) - set(EXPECTED))}; "
         f"classified but not a tool: {sorted(set(EXPECTED) - set(listed))}")
 
 
 async def test_every_tool_carries_read_only_in_tools_list(listed):
-    """Both carriers, on the wire, for all 43."""
+    """Both carriers, on the wire, for all 45."""
     wrong = []
     for name, (ro, _, _) in sorted(EXPECTED.items()):
         t = listed[name]
@@ -119,7 +121,7 @@ async def test_every_write_states_destructive_and_idempotent_explicitly(listed):
 
 async def test_counts():
     ro = sum(1 for v in EXPECTED.values() if v[0])
-    assert (ro, len(EXPECTED) - ro) == (20, 23), (ro, len(EXPECTED) - ro)
+    assert (ro, len(EXPECTED) - ro) == (22, 23), (ro, len(EXPECTED) - ro)
 
 
 async def test_no_billed_tool_is_declared_read_only():
