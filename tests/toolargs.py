@@ -55,6 +55,9 @@ ARGS: dict[str, dict] = {
     "forge_list_fields": {},
     "forge_list_machines": {},
     "forge_get_records": {"machine_id": "m-1"},
+    # 3.7.0
+    "forge_get_agent_usage": {"agent_id": "33333333-3333-4333-8333-333333333333"},
+    "forge_list_agent_usage": {},
     "forge_register_webhook": {"url": "https://x.invalid/hook", "events": ["alert"]},
     "forge_attest_readings": {"machine_id": "m-1",
                         "readings": [{"field": "spindle_speed_rpm", "value": 1200}]},

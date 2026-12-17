@@ -1,4 +1,4 @@
-"""FoundryNet MCP Server — 43 tools wrapping the live Forge v1 API,
+"""FoundryNet MCP Server — 45 tools wrapping the live Forge v1 API,
 gated per-client by fnet_ tier (Free vs Pro) as of 2026-05-28.
 
 Connects any AI agent to industrial equipment over the Model Context
@@ -12,7 +12,7 @@ Protocol so any compatible agent (Claude Desktop, Cursor, etc.) can:
 Per-call gating (see gating.py): every tools/call must carry a
 `Authorization: Bearer <Forge API key>` header on the wire. The middleware
 validates the key against Supabase, resolves the tier (free/sandbox -> the 20
-free tools, 100 calls/mo; pro -> all 43, 10 000 calls/mo), and atomically
+free tools, 100 calls/mo; pro -> all 45, 10 000 calls/mo), and atomically
 increments a monthly counter. Tier, cap and payment violations surface as
 structured JSON ToolError payloads with
 `upgrade_url: forge.foundrynet.io/pricing`.
@@ -88,7 +88,7 @@ if not FOUNDRYNET_API_KEY:
 # version= is required: without it FastMCP reports its OWN library version as
 # serverInfo.version, so the handshake advertised whatever fastmcp release was
 # built last (3.4.5) instead of ours. Keep in sync with server.json.
-mcp = FastMCP("foundrynet", version="3.6.0")
+mcp = FastMCP("foundrynet", version="3.7.0")
 
 # Per-client tier gating. Free keys see 7 tools (read-only + fire_sandbox +
 # correct_mapping + get_coverage, 100/mo); Pro keys see all 14 (10 000/mo).
@@ -1900,6 +1900,100 @@ async def forge_attest_readings(
     return await _call_forge("POST", "/v1/attest/readings", body=body)
 
 
+# ── Tools 44-45: per-agent usage ────────────────────────────────────────────
+# Read-only, free aggregations over what forge-prod already records: the cost
+# ledger rows attributed to an agent and the readings its signed records attest.
+# REQUIRES forge-prod PR #388 (feat/agent-usage) and its migration
+# 2026_12_17_agent_usage.sql. Until both are live, forge-prod answers 404 (no
+# route) or 503 `agent_usage_unavailable` (no migration), and so do these.
+
+@mcp.tool(**_effects(True))
+async def forge_get_agent_usage(
+    agent_id: str,
+    from_dt: Optional[str] = None,
+    to_dt: Optional[str] = None,
+) -> dict:
+    """What one of YOUR enrolled agents did and cost over a time range.
+
+    REQUIRES forge-prod PR #388 (agent-usage routes) and migration
+    2026_12_17_agent_usage.sql. Until they are live this tool returns a 404 or
+    a 503 `agent_usage_unavailable` error.
+
+    Args:
+      agent_id  the agent_id from POST /v1/agents/enroll (GET /v1/agents/enrolled
+                lists them)
+      from_dt   ISO-8601 start, inclusive (sent as `from`; default: 30 days
+                before `to`)
+      to_dt     ISO-8601 end, exclusive (sent as `to`; default: now). The range
+                may be at most 90 days.
+
+    Returns {agent_id, attestation_id, agent_name, identity_basis, status,
+    total_actions, actions_by_type, total_cost, total_readings_attributed,
+    readings_by_kind, readings_cost, readings_cost_basis, currency, period}.
+    `attestation_id` is the hash of the agent's signed enrollment record.
+    `total_cost` (USD) sums the per-tool cost ledger for calls attributed to
+    the agent (its forge_agent_ key, or X-Forge-Agent-Id); normalize calls are
+    left out of it because their readings are counted under readings.
+    `readings_cost` is an ESTIMATE at list rates (`readings_cost_basis`:
+    list_rate_estimate). Calls made before attribution was recorded
+    (2026-12-17) carry no agent and are not counted. An agent that is not
+    yours, or not enrolled, is a 404.
+
+    Read-only and free.
+
+    USE WHEN: the user asks what an agent has been doing or what it costs.
+    For every agent at once, ranked by cost, use forge_list_agent_usage.
+    """
+    params: dict = {}
+    if from_dt is not None: params["from"] = from_dt
+    if to_dt is not None:   params["to"] = to_dt
+    return await _call_forge(
+        "GET", f"/v1/agents/{_seg('agent_id', agent_id)}/usage",
+        params=params or None)
+
+
+@mcp.tool(**_effects(True))
+async def forge_list_agent_usage(
+    from_dt: Optional[str] = None,
+    to_dt: Optional[str] = None,
+    limit: int = 50,
+    cursor: Optional[str] = None,
+) -> dict:
+    """Usage of every agent enrolled on YOUR account, highest total_cost first.
+
+    REQUIRES forge-prod PR #388 (agent-usage routes) and migration
+    2026_12_17_agent_usage.sql. Until they are live this tool returns a 404 or
+    a 503 `agent_usage_unavailable` error.
+
+    Args:
+      from_dt  ISO-8601 start, inclusive (sent as `from`; default: 30 days
+               before `to`)
+      to_dt    ISO-8601 end, exclusive (sent as `to`; default: now). At most
+               90 days.
+      limit    agents per page, 1-200 (default 50)
+      cursor   the `next_cursor` from the previous page. It carries its own
+               period, so the next page needs only `cursor` (and `limit`).
+
+    Returns {agents: [...], count, total_agents, period, limit, next_cursor,
+    sort}. Each agent has the same fields forge_get_agent_usage returns.
+    Enrolled agents with no usage in the range are listed with zeros.
+
+    PAGING: pass `next_cursor` back as `cursor` until `next_cursor` is null.
+
+    Read-only and free.
+
+    USE WHEN: the user asks which agents cost the most, or wants a per-agent
+    breakdown of spend.
+    """
+    if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 200:
+        raise ToolError(json.dumps(_invalid_argument("limit", limit, "must be 1-200")))
+    params: dict = {"limit": limit}
+    if from_dt is not None: params["from"] = from_dt
+    if to_dt is not None:   params["to"] = to_dt
+    if cursor is not None:  params["cursor"] = cursor
+    return await _call_forge("GET", "/v1/agents/usage-summary", params=params)
+
+
 # ── Health route (mounted on the SSE app via FastMCP custom_route) ──────────
 
 @mcp.custom_route("/sandbox/echo", methods=["POST"])
@@ -2105,7 +2199,7 @@ async def server_card(request: Request) -> JSONResponse:
                 "action. The agent watches; you stay in the loop."
             ),
             # Smithery (and MCP-canonical) — lets the publish skip its scan.
-            "serverInfo": {"name": "Forge by FoundryNet", "version": "3.6.0"},
+            "serverInfo": {"name": "Forge by FoundryNet", "version": "3.7.0"},
             "serverUrl": "https://mcp.foundrynet.io/mcp",
             "transport": "streamable-http",
             "auth": {
@@ -2240,6 +2334,10 @@ async def server_card(request: Request) -> JSONResponse:
                  "description": "Register an HMAC-signed webhook for Forge events (alert, approval, normalize, predict_breach, guardrail_triggered)."},
                 {"name": "forge_attest_readings",
                  "description": "Attest readings for known canonical fields into one signed, chained record, each value unit-converted and bounds-checked. $0.25 per 1,000 readings."},
+                {"name": "forge_get_agent_usage",
+                 "description": "One enrolled agent's actions by type, their cost, and the readings it attested, over a time range. Read-only."},
+                {"name": "forge_list_agent_usage",
+                 "description": "Every enrolled agent's usage over a time range, highest cost first, cursor-paginated. Read-only."},
             ]],
             "categories": [
                 "industrial", "manufacturing", "iot",
@@ -2299,7 +2397,7 @@ async def wellknown_mcp_json(request: Request) -> JSONResponse:
         "description": ("Industrial AI infrastructure. MCP tools for cross-OEM "
                         "equipment normalization, prediction, and governance. "
                         "53 vendor packs across 20 verticals, 366 canonical fields."),
-        "version": "3.6.0",
+        "version": "3.7.0",
         "url": endpoint,
         "endpoint": endpoint,
         "transport": ["streamable-http"],
@@ -2328,7 +2426,7 @@ async def wellknown_agent_card(request: Request) -> JSONResponse:
                         "and machine identity for industrial equipment. 53 vendor packs "
                         "across 20 verticals, 366 canonical fields."),
         "url": "https://mcp.foundrynet.io/mcp",
-        "version": "3.6.0",
+        "version": "3.7.0",
         "capabilities": {"tools": ["normalize", "identify", "query_corpus",
                                    "coverage", "health_check"]},
         "provider": {"name": "FoundryNet", "url": "https://foundrynet.io"},
@@ -2474,7 +2572,7 @@ async def wellknown_a2a_agent_json(request: "Request") -> JSONResponse:
                         "physics-validated readings, health index, failure prediction, "
                         "and trust scoring for agents connected to this kernel."),
         "url": "https://mcp.foundrynet.io",
-        "version": "3.6.0",
+        "version": "3.7.0",
         "capabilities": {"streaming": True, "pushNotifications": False,
                          "stateTransitionHistory": True},
         "skills": [

@@ -103,6 +103,10 @@ FREE_TOOLS: frozenset[str] = frozenset({
     "forge_list_fields",       # GET /v1/canonical-fields
     "forge_list_machines",     # GET /v1/machines
     "forge_get_records",       # GET /v1/machines/{id}/records (forge-prod #386)
+    # 3.7.0 per-agent usage reads (2026-12-17): free, read-only. Echoed in
+    # forge-prod `_FREE_TOOL_NAMES` and TOOL_COSTS (0.00) in the same change.
+    "forge_get_agent_usage",   # GET /v1/agents/{id}/usage
+    "forge_list_agent_usage",  # GET /v1/agents/usage-summary
 })
 # Prices in these comments are the metered truth from forge-prod TOOL_COSTS,
 # which is pinned by tests/test_rest_mcp_parity.py — not a second quote to drift.
@@ -801,6 +805,8 @@ TOOL_COSTS: dict[str, float] = {
     "forge_list_fields": 0.00,
     "forge_list_machines": 0.00,
     "forge_get_records": 0.00,
+    "forge_get_agent_usage": 0.00,
+    "forge_list_agent_usage": 0.00,
     "forge_register_webhook": 0.00,
     # Per READING, like normalize's per-NTE unit rate: $0.25 / 1,000 readings,
     # billing.METER_UNIT_CENTS[attest_reading_event] = 25.

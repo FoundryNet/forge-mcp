@@ -1,4 +1,4 @@
-"""The whole 43-tool surface, swept — tenancy and the reintroduction variants.
+"""The whole 45-tool surface, swept — tenancy and the reintroduction variants.
 
 The nine tools in `test_tenancy_isolation.py` are the ones whose leak is easiest
 to describe. They are not the whole surface. This file calls EVERY tool and
@@ -41,14 +41,14 @@ async def test_every_tool_has_sweep_arguments():
     extra = [n for n in ARGS if n not in names]
     assert not missing, f"tools with no sweep arguments: {missing}"
     assert not extra, f"sweep arguments for tools that do not exist: {extra}"
-    assert len(names) == 43, f"tool count changed: {len(names)}"
+    assert len(names) == 45, f"tool count changed: {len(names)}"
 
 
-# ── The sweep: n = 43 ────────────────────────────────────────────────────────
+# ── The sweep: n = 45 ────────────────────────────────────────────────────────
 
 async def test_every_tool_presents_the_callers_identity_upstream(upstream):
     """For every tool, for two different tenants: the upstream request must
-    carry THAT tenant's key and name THAT tenant. n = 43 tools x 2 tenants."""
+    carry THAT tenant's key and name THAT tenant. n = 45 tools x 2 tenants."""
     names = await _registry_names()
     checked = 0
     no_upstream = []
@@ -172,7 +172,7 @@ async def test_an_oauth_caller_gets_a_PARSEABLE_refusal_over_the_wire(upstream, 
     middleware, so a refusal raised at the upstream hop reached the client as a
     sentence — unparseable by the agent it is meant to redirect — and logged an
     ERROR traceback for a routine refusal on every call. The gate now refuses
-    before `call_next`. n = 43 tools.
+    before `call_next`. n = 45 tools.
     """
     import gating as g
     from mcp_client import MCPSession, app_client

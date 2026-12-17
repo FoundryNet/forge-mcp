@@ -4,7 +4,7 @@ The cross-manufacturer industrial MCP server. Talk to any CNC, robot, or industr
 machine in natural language — machine identity, telemetry normalization across 52
 vendor packs in 20 verticals, plain-English automation, and tamper-evident work records.
 
-Hosted MCP over Streamable HTTP. 43 tools wrap the Forge v1 API: provision a stable machine
+Hosted MCP over Streamable HTTP. 45 tools wrap the Forge v1 API: provision a stable machine
 identity, normalize raw OEM telemetry into a canonical schema, query operational history,
 parse and activate plain-English automations, predict failures (TimesFM), score fleet health,
 and record every state-changing action as a verifiable, tamper-evident work record.
@@ -119,7 +119,7 @@ words — `build_info.json absent — deploy did not run stamp_build.py`, with
 `commit`, `content_hash` and `built_at` present and null — because a null that
 looks like a missing field is indistinguishable from a stamped build.
 
-## Tools (43)
+## Tools (45)
 
 Identity & data: `identify_machine`, `normalize_telemetry`, `query_machine_history`,
 `get_coverage`, `correct_mapping`. Automation: `create_automation`, `activate_automation`,
@@ -132,7 +132,8 @@ Identity & data: `identify_machine`, `normalize_telemetry`, `query_machine_histo
 `list_agents`. Alerts: `set_alert`, `list_alerts`, `delete_alert`, `alert_history`.
 Work records: `verify_record`. Records & proofs: `forge_list_machines`, `forge_get_records`
 (needs forge-prod #386), `forge_verify_chain`, `forge_get_proof`, `forge_list_fields`,
-`forge_attest_readings` ($0.25 / 1,000 readings). Push: `forge_register_webhook`. Demo:
+`forge_attest_readings` ($0.25 / 1,000 readings). Push: `forge_register_webhook`. Agent usage (free, read-only): `forge_get_agent_usage`,
+`forge_list_agent_usage`. Demo:
 `fire_sandbox` (the full watch → fire → settle loop, no card).
 
 Every tool declares its side effects in `tools/list`: the MCP-standard
@@ -193,7 +194,7 @@ Get a free `fnet_` key at https://foundrynet.io/signup?utm_source=github&utm_med
 
 ## Files
 
-- `mcp_server.py` — the server (43 tools + `/health` + `/.well-known/mcp` routes)
+- `mcp_server.py` — the server (45 tools + `/health` + `/.well-known/mcp` routes)
 - `gating.py` — per-client tier gating (Free vs Pro tool/quota enforcement)
 - `server.json` — MCP registry metadata (name, description, keywords, remote endpoint)
 - `smithery.yaml` — Smithery listing metadata
