@@ -121,19 +121,53 @@ looks like a missing field is indistinguishable from a stamped build.
 
 ## Tools (43)
 
-Identity & data: `identify_machine`, `normalize_telemetry`, `query_machine_history`,
-`get_coverage`, `correct_mapping`. Automation: `create_automation`, `activate_automation`,
-`list_automations`, `disable_automation`, `delete_automation`, `restore_automation`,
-`query_webhook_history`. Prediction (TimesFM): `predict`, `predict_breach`, `remaining_life`,
-`predict_batch`, `fleet_health`, `detect_anomalies`, `machine_intelligence`,
-`prediction_accuracy`. Operations: `calculate_oee`, `fleet_oee`, `energy_consumption`,
-`shift_report`, `diagnose_machine`, `health_index`. Guardrails: `check_guardrail`,
-`list_guardrails`. Agents on your kernel: `get_agent_card`,
-`list_agents`. Alerts: `set_alert`, `list_alerts`, `delete_alert`, `alert_history`.
-Work records: `verify_record`. Records & proofs: `forge_list_machines`, `forge_get_records`
-(needs forge-prod #386), `forge_verify_chain`, `forge_get_proof`, `forge_list_fields`,
-`forge_attest_readings` ($0.25 / 1,000 readings). Push: `forge_register_webhook`. Demo:
-`fire_sandbox` (the full watch → fire → settle loop, no card).
+**Free** tools work on any key, including the free API key (within its rate limits). **Pro** tools need a metered key with a payment method. A Charge of "none" means no per-call fee; every call still counts against the key's rate limit. Generated from `gating.py` (`FREE_TOOLS` / `ALL_TOOLS`) and its `TOOL_COSTS`; `tests/test_rest_mcp_parity.py` pins those to forge-prod.
+
+| Group | Tool | Tier | Charge |
+|---|---|---|---|
+| Identity & data | `identify_machine` | Free | none |
+| Identity & data | `normalize_telemetry` | Free | $0.30 / 1,000 readings |
+| Identity & data | `query_machine_history` | Free | none |
+| Identity & data | `get_coverage` | Free | none |
+| Identity & data | `correct_mapping` | Free | none |
+| Records & proofs | `forge_list_machines` | Free | none |
+| Records & proofs | `forge_list_fields` | Free | none |
+| Records & proofs | `forge_get_records` | Free | none |
+| Records & proofs | `forge_get_proof` | Free | none |
+| Records & proofs | `forge_verify_chain` | Free | none |
+| Records & proofs | `forge_attest_readings` | Pro | $0.25 / 1,000 readings |
+| Records & proofs | `verify_record` | Pro | none |
+| Automation | `create_automation` | Free | none |
+| Automation | `activate_automation` | Free | none |
+| Automation | `list_automations` | Free | none |
+| Automation | `disable_automation` | Pro | none |
+| Automation | `delete_automation` | Pro | none |
+| Automation | `restore_automation` | Pro | none |
+| Automation | `query_webhook_history` | Free | none |
+| Automation | `forge_register_webhook` | Pro | none |
+| Alerts | `set_alert` | Free | none |
+| Alerts | `list_alerts` | Free | none |
+| Alerts | `delete_alert` | Free | none |
+| Alerts | `alert_history` | Free | none |
+| Guardrails | `check_guardrail` | Free | none |
+| Guardrails | `list_guardrails` | Free | none |
+| Operations | `calculate_oee` | Free | none |
+| Operations | `fleet_oee` | Free | none |
+| Operations | `energy_consumption` | Free | none |
+| Operations | `shift_report` | Free | none |
+| Prediction & diagnostics | `predict` | Pro | $3.00 / call |
+| Prediction & diagnostics | `predict_breach` | Pro | $3.00 / call |
+| Prediction & diagnostics | `remaining_life` | Pro | $3.00 / call |
+| Prediction & diagnostics | `predict_batch` | Pro | $3.00 / call |
+| Prediction & diagnostics | `fleet_health` | Pro | $7.50 / call |
+| Prediction & diagnostics | `health_index` | Pro | $2.00 / call |
+| Prediction & diagnostics | `diagnose_machine` | Pro | $3.00 / call |
+| Prediction & diagnostics | `detect_anomalies` | Pro | none yet (classed billed) |
+| Prediction & diagnostics | `machine_intelligence` | Pro | none (prediction rate limit) |
+| Prediction & diagnostics | `prediction_accuracy` | Free | none |
+| Agents | `get_agent_card` | Free | none |
+| Agents | `list_agents` | Free | none |
+| Demo | `fire_sandbox` | Free | none (10 fires per key, lifetime) |
 
 Every tool declares its side effects in `tools/list`: the MCP-standard
 `annotations.readOnlyHint` (plus `destructiveHint` / `idempotentHint` on writes)
@@ -147,8 +181,7 @@ equipment, not cross-platform discovery. For cross-platform agent trust across a
 see Assay (assay.foundrynet.io). `verify_record` creates a tamper-evident, hash-verified record
 of completed work.
 
-Free tier exposes the read-only tools; metered pay-per-use unlocks the premium prediction
-and diagnostics tools (see https://forge.foundrynet.io/pricing?utm_source=github&utm_medium=readme&utm_campaign=forge-mcp-readme).
+Full rate card: see https://forge.foundrynet.io/pricing?utm_source=github&utm_medium=readme&utm_campaign=forge-mcp-readme).
 
 ## Connect (Claude Desktop, Cursor, any MCP client)
 
