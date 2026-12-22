@@ -235,6 +235,7 @@ jobs:
             tests/test_path_param_encoding.py
             tests/test_rest_mcp_parity.py
             tests/test_server_card_tools.py
+            tests/test_wellknown_glama.py
             tests/test_smoke_transport.py
             tests/test_tenancy_isolation.py
             tests/test_the_build_stamp_actually_ships.py

@@ -4,13 +4,15 @@
 name: "@foundrynet/forge"
 displayName: "Forge by FoundryNet — Industrial Machine Intelligence"
 description: >-
-  Natural language to machine action. Cross-manufacturer industrial telemetry
-  normalization across 52 vendor packs in 20 verticals, from a corpus of 16,908
-  confirmed field mappings (MIT-public at github.com/FoundryNet/canonical-schema).
-  43 MCP tools for machine identity, normalization, history, record chains
-  and proofs, reading attestation, webhooks, plain-English automation, TimesFM prediction (forecast, threshold-breach, remaining-life,
-  batch + fleet health, anomaly detection, full-stack machine intelligence),
-  and tamper-evident, hash-verified work records.
+  Connect any AI agent to industrial equipment. Forge normalizes
+  cross-manufacturer machine telemetry into one canonical schema of 1,044
+  fields, across 55 vendor packs in 20 verticals, backed by 16,908 confirmed
+  field mappings (MIT-public at github.com/FoundryNet/canonical-schema).
+  43 MCP tools: machine identity, normalization, history, record chains and
+  proofs, reading attestation, webhooks, plain-English automation and alerts,
+  TimesFM prediction (forecast, threshold breach, remaining life, fleet
+  health, anomaly detection), OEE, energy and shift reports, diagnostics,
+  deterministic safety guardrails, and tamper-evident, signed work records.
 
 # Hosted, URL-based ("external") server — Smithery's Gateway proxies user traffic
 # to the upstream Railway Streamable HTTP endpoint and injects the user's fnet_ Bearer key.
@@ -26,7 +28,7 @@ startCommand:
       api_key:
         type: string
         title: "FoundryNet API key"
-        description: "fnet_ Bearer key — get one free at foundrynet.io/signup"
+        description: "Forge API key (free 30-day trial key or paid fnet_ key) from forge.foundrynet.io/signup"
 
 homepage: "https://foundrynet.io"
 documentationUrl: "https://foundrynet.io/docs"
@@ -42,5 +44,3 @@ keywords:
   - automation
   - tamper-evident
   - work-records
-
-# Re-index nudge for Smithery (32 tools, mcp.foundrynet.io, Forge by FoundryNet) — 2026-07-16

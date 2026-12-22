@@ -2054,6 +2054,22 @@ async def mcps_tools(request: Request) -> JSONResponse:
     return JSONResponse(man, headers={"Cache-Control": "public, max-age=300"})
 
 
+@mcp.custom_route("/.well-known/glama.json", methods=["GET"])
+async def wellknown_glama(request: Request) -> JSONResponse:
+    """Glama connector ownership (https://glama.ai/mcp/schemas/connector.json).
+
+    Serves the maintainer email (Glama's legacy form, still accepted) and, once
+    the owner copies one from Glama's claim panel into the GLAMA_CLAIM env var,
+    the claim token as well. The token is a public ownership marker, not a
+    secret: Glama requires it to stay published."""
+    body = {"$schema": "https://glama.ai/mcp/schemas/connector.json",
+            "maintainers": [{"email": "foundrynet@proton.me"}]}
+    claim = (os.environ.get("GLAMA_CLAIM") or "").strip()
+    if claim:
+        body["claim"] = claim
+    return JSONResponse(body, headers={"Cache-Control": "public, max-age=300"})
+
+
 @mcp.custom_route("/ping", methods=["GET"])
 async def ping(request: Request) -> JSONResponse:
     """Liveness for hosted runtimes that probe /ping (mcp-proxy etc.)."""
@@ -2094,7 +2110,7 @@ async def server_card(request: Request) -> JSONResponse:
             "name":      "FoundryNet Forge",
             "tagline":   "Plain English in. Autonomous action out.",
             "description": (
-                "Watch any signal across 53 vendor packs in 20 verticals — Fanuc, Siemens, "
+                "Watch any signal across 55 vendor packs in 20 verticals — Fanuc, Siemens, "
                 "Haas, DMG Mori, Mazak, Okuma, Doosan, Makino, ABB, KUKA, "
                 "Universal Robots, Yaskawa, Stäubli, Trumpf, Bystronic, "
                 "Bosch Rexroth — backed by a corpus of 16,908 confirmed field "
@@ -2157,7 +2173,7 @@ async def server_card(request: Request) -> JSONResponse:
                 {"name": "identify_machine",
                  "description": "Provision a stable machine identity (mint_id) for an OEM/model/serial machine. Idempotent."},
                 {"name": "normalize_telemetry",
-                 "description": "Give an agent semantic understanding of machine data from any OEM: translate raw vendor telemetry into canonical FCS fields across 53 vendor packs in 20 verticals, from a corpus of 16,908 confirmed field mappings."},
+                 "description": "Give an agent semantic understanding of machine data from any OEM: translate raw vendor telemetry into canonical FCS fields across 55 vendor packs in 20 verticals, from a corpus of 16,908 confirmed field mappings."},
                 {"name": "query_machine_history",
                  "description": "Read normalized operational history for a machine with field projection, time-range filters, and summary mode."},
                 {"name": "create_automation",
@@ -2298,7 +2314,7 @@ async def wellknown_mcp_json(request: Request) -> JSONResponse:
         "short_name": "foundrynet-forge",
         "description": ("Industrial AI infrastructure. MCP tools for cross-OEM "
                         "equipment normalization, prediction, and governance. "
-                        "53 vendor packs across 20 verticals, 366 canonical fields."),
+                        "55 vendor packs across 20 verticals, 366 canonical fields."),
         "version": "3.6.0",
         "url": endpoint,
         "endpoint": endpoint,
@@ -2325,7 +2341,7 @@ async def wellknown_agent_card(request: Request) -> JSONResponse:
     return JSONResponse({
         "name": "Forge by FoundryNet",
         "description": ("Cross-OEM industrial telemetry normalization, runtime kernel, "
-                        "and machine identity for industrial equipment. 53 vendor packs "
+                        "and machine identity for industrial equipment. 55 vendor packs "
                         "across 20 verticals, 366 canonical fields."),
         "url": "https://mcp.foundrynet.io/mcp",
         "version": "3.6.0",
@@ -2480,7 +2496,7 @@ async def wellknown_a2a_agent_json(request: "Request") -> JSONResponse:
         "skills": [
             {"id": "normalize_telemetry", "name": "Normalize Equipment Telemetry",
              "description": ("Translate raw machine data from any OEM into a universal "
-                             "schema. 12 payload-decoding protocols, 53 vendor packs."),
+                             "schema. 12 payload-decoding protocols, 55 vendor packs."),
              "tags": ["industrial", "iot", "normalization", "manufacturing"],
              "examples": ["Normalize Fanuc CNC spindle data",
                           "Translate Siemens PLC readings to universal schema",

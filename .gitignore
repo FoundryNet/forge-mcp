@@ -29,3 +29,4 @@ tests/mcp_agent_results.json
 # CI step artefacts (release-gate.yml writes these into the workspace)
 junit.xml
 pytest.out
+HANDOFF.md
