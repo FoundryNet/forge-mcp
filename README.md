@@ -174,7 +174,7 @@ Every tool declares its side effects in `tools/list`: the MCP-standard
 and `_meta.read_only`. `read_only` is true only when the call neither bills nor
 writes; the server card carries the same flag per tool.
 
-`get_agent_card` and `list_agents` are scoped to the agents connected to your kernel instance
+`get_agent_card` and `list_agents` are scoped to the agents connected to your Forge instance
 (their capabilities, trust scores, and machine access) and are included in your subscription —
 there is no per-call charge. They are operational tools for coordinating agents on your own
 equipment, not cross-platform discovery. For cross-platform agent trust across any framework,
